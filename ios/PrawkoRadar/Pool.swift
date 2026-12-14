@@ -1,4 +1,5 @@
 import Foundation
+import FirebaseCore
 import FirebaseFirestore
 import IKCore
 
@@ -12,7 +13,9 @@ import IKCore
 ///
 /// Inert until Firebase is configured; every call is best-effort.
 enum Pool {
-    static var enabled: Bool { Account.configured }
+    // Checked directly (not via Account.configured, which is main-actor isolated)
+    // so the pool can be used from any context.
+    static var enabled: Bool { FirebaseApp.app() != nil }
 
     private static var db: Firestore? { enabled ? Firestore.firestore() : nil }
 
