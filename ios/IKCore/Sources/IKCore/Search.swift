@@ -154,6 +154,11 @@ public struct LicenseCategory: Codable, Hashable, Identifiable {
 public struct PkkProfile: Hashable {
     public let pkkNumber: String
     public let categoryName: String
+
+    public init(pkkNumber: String, categoryName: String) {
+        self.pkkNumber = pkkNumber
+        self.categoryName = categoryName
+    }
 }
 
 public enum StaticData {
