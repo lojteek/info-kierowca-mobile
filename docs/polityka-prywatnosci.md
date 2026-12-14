@@ -118,6 +118,8 @@ Firestore (Google Firebase) i są dostępne wyłącznie dla administratora aplik
 art. 6 ust. 1 lit. f RODO (uzasadniony interes — statystyka i rozwój usługi). Masz
 prawo sprzeciwu wobec tego przetwarzania (sekcja 9).
 
+Na stronie PrawkoRadar możemy publikować zbiorcze liczby wykryć według dnia, godziny i ośrodka. Zestawienia nie zawierają adresów e-mail, identyfikatorów kont ani dat egzaminów.
+
 ## 7. Odbiorcy danych i przekazywanie poza EOG
 
 Korzystamy z następujących podmiotów przetwarzających:

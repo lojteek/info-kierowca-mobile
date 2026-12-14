@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PrawkoRadar – wcześniejszy termin egzaminu na prawo jazdy</title>
+    <meta
+      name="description"
+      content="Obserwuj wolne terminy w wybranych ośrodkach WORD. PrawkoRadar powiadomi Cię, kiedy znajdzie wcześniejszy egzamin na prawo jazdy."
+    />
+    <link rel="icon" href="brand/favicon.svg" />
+    <link rel="stylesheet" href="assets/fonts.css" />
+    <link rel="stylesheet" href="site.css" />
+    <script defer src="stats.js"></script>
+    <script defer src="site.js"></script>
+  </head>
+  <body id="start">
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#start"><img src="brand/icon-192.png" alt="" />Prawko<span>Radar</span></a>
+        <nav id="nav" aria-label="Nawigacja główna">
+          <a href="#statystyki">Statystyki</a><a href="#jak">Jak to działa</a
+          ><a href="#osrodki">Ośrodki WORD</a><a href="#cennik">Cennik</a><a href="#faq">FAQ</a>
+        </nav>
+        <a class="btn" href="#pobierz"><img src="assets/download.svg" alt="" />Pobierz aplikację</a>
+        <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav">
+          <img src="assets/menu.svg" alt="" />
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="intro">
+        <div class="wrap hero">
+          <div class="copy">
+            <div class="badge"><i></i><span id="coverage">Ośrodki WORD w całej Polsce</span></div>
+            <h1>Złap wcześniejszy<br /><span>termin egzaminu</span></h1>
+            <p>
+              PrawkoRadar sprawdza wolne terminy egzaminów na prawo jazdy i powiadamia Cię, gdy pojawi się
+              wcześniejsze miejsce w Twoim WORD-zie.
+            </p>
+            <div class="stores">
+              <a href="https://apps.apple.com/pl/search?term=PrawkoRadar"
+                ><img src="assets/apple.svg" alt="" /><span><small>Szukaj w</small>App Store</span></a
+              >
+              <a href="https://play.google.com/store/search?q=PrawkoRadar&amp;c=apps&amp;hl=pl&amp;gl=PL"
+                ><img src="assets/play.svg" alt="" /><span><small>Szukaj w</small>Google Play</span></a
+              >
+            </div>
+            <div class="note">
+              <img src="assets/shield-check.svg" alt="" />Bez subskrypcji i automatycznego odnawiania
+            </div>
+          </div>
+          <div
+            class="scene"
+            role="img"
+            aria-label="Przykład ekranu Mój radar i powiadomienia o terminie w Warszawie"
+          >
+            <div class="orbit"><b></b><b></b><b></b><b></b><b></b></div>
+            <div class="phone">
+              <div class="glass">
+                <div class="system">9:41 <em></em><img src="assets/wifi.svg" alt="" /><u></u></div>
+                <div class="screen">
+                  <strong>Mój radar</strong>
+                  <div class="best">
+                    <div>Najbliższy termin <small>za 6 dni</small></div>
+                    <strong>18 lip · 10:20</strong>Warszawa Bemowo · Praktyka
+                    <div class="link">Zobacz szczegóły <img src="assets/arrow-right.svg" alt="" /></div>
+                  </div>
+                  <div class="monitor">
+                    <div class="ring"><b>4:53</b>do sprawdz.</div>
+                    <b>Monitoring</b>
+                    <div class="active">● &nbsp;Aktywny · co 6 min</div>
+                    Kat. B · Praktyka
+                    <div class="controls">
+                      <div>Wstrzymaj</div>
+                      <div><img src="assets/refresh-cw.svg" alt="" />Sprawdź</div>
+                    </div>
+                  </div>
+                  <div class="filters">
+                    <div>
+                      <img src="assets/map-pin.svg" alt="" /><span
+                        >Ośrodki WORD<b>Bemowo, Odlewnicza</b></span
+                      >
+                    </div>
+                    <div>
+                      <img src="assets/sliders-horizontal.svg" alt="" /><span
+                        >Filtry egzaminu<b>Od zaraz · 7:00 – 18:00</b></span
+                      >
+                    </div>
+                  </div>
+                </div>
+                <div class="tabs">
+                  <span><img src="assets/radar.svg" alt="" />Radar</span
+                  ><span><img src="assets/calendar-days.svg" alt="" />Terminy</span
+                  ><span><img src="assets/circle-user-round.svg" alt="" />Konto</span
+                  ><span><img src="assets/settings.svg" alt="" />Ustawienia</span>
+                </div>
+              </div>
+            </div>
+            <div class="push">
+              <img src="brand/icon-192.png" alt="" />
+              <div>
+                <small>teraz</small><b>PrawkoRadar</b><strong>Wcześniejszy termin!</strong>WORD Warszawa
+                Bemowo<br />18 lipca, 10:20 · Kat. B
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="wrap block" id="statystyki">
+        <div class="heading">
+          <div>
+            <h2>Radar w liczbach</h2>
+            <p id="source"></p>
+          </div>
+          <div class="period" aria-label="Zakres statystyk" role="group">
+            <button aria-pressed="true" data-days="7">7 dni</button
+            ><button aria-pressed="false" data-days="30">30 dni</button>
+          </div>
+        </div>
+        <div id="charts" class="grid" aria-live="polite"></div>
+        <p class="caption">
+          Liczymy wykrycia wcześniejszych terminów w aplikacji. Ten sam termin może pojawić się u kilku osób.
+          Godziny podajemy według czasu polskiego.
+        </p>
+      </section>
+      <section id="jak" class="tint">
+        <div class="wrap block">
+          <h2>Jak to działa?</h2>
+          <div class="grid steps">
+            <article>
+              <span>01</span>
+              <h3>Połącz konto</h3>
+              <p>
+                Zaloguj się w aplikacji, a następnie na info-kierowca.pl przez Profil Zaufany lub mObywatel.
+              </p>
+            </article>
+            <article>
+              <span>02</span>
+              <h3>Ustaw swój radar</h3>
+              <p>
+                Wybierz do trzech ośrodków, teorię lub praktykę i dogodne godziny. Podaj datę obecnego
+                egzaminu i włącz monitoring.
+              </p>
+            </article>
+            <article>
+              <span>03</span>
+              <h3>Odbierz powiadomienie</h3>
+              <p>
+                Gdy radar znajdzie wcześniejszy termin, otwórz powiadomienie i potwierdź zmianę na
+                info-kierowca.pl.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section class="wrap block" id="osrodki">
+        <div class="heading">
+          <div>
+            <h2>Ośrodki WORD</h2>
+            <p>Sprawdź, gdzie możesz szukać terminu.</p>
+          </div>
+          <input type="search" id="find" placeholder="Wpisz miasto lub ośrodek" aria-label="Szukaj ośrodka" />
+        </div>
+        <ul id="centers"></ul>
+        <button id="more"></button>
+      </section>
+      <section class="tint" id="cennik">
+        <div class="wrap block two">
+          <div>
+            <h2>30 dni monitoringu</h2>
+            <p>
+              Jedna płatność, bez automatycznego przedłużania. Przed zakupem możesz obejrzeć aplikację w
+              trybie demonstracyjnym.
+            </p>
+          </div>
+          <div>
+            <strong>ok. 20 zł</strong>
+            <p>Dokładną cenę zobaczysz w swoim sklepie przed zakupem. Opłatę za egzamin wnosisz osobno.</p>
+          </div>
+        </div>
+      </section>
+      <section class="wrap block two" id="faq">
+        <h2>Częste pytania</h2>
+        <div>
+          <details>
+            <summary>Czy aplikacja sama zmieni mój termin?</summary>
+            <p>
+              Nie. PrawkoRadar informuje o wolnym miejscu. Decyzję podejmujesz na info-kierowca.pl, gdzie
+              samodzielnie potwierdzasz rezerwację.
+            </p>
+          </details>
+          <details>
+            <summary>Jak często radar sprawdza terminy?</summary>
+            <p>
+              Domyślnie co 6 minut przy aktywnym monitoringu. Na Androidzie zezwól na działanie w tle. Na
+              iPhonie system sam ustala, kiedy wybudzić aplikację, więc w tle przerwy mogą być dłuższe. Po
+              wygaśnięciu sesji może być konieczne ponowne logowanie.
+            </p>
+          </details>
+          <details>
+            <summary>Czy każdy wykryty termin będzie dostępny?</summary>
+            <p>
+              Inna osoba może zarezerwować miejsce przed Tobą. Warto włączyć powiadomienia i reagować od razu.
+            </p>
+          </details>
+          <details>
+            <summary>Czy mogę sprawdzić aplikację bez konta?</summary>
+            <p>
+              Tak. Na ekranie logowania wybierz „Zobacz przykład bez konta”. W tym trybie radar pokazuje
+              przykładowe dane.
+            </p>
+          </details>
+        </div>
+      </section>
+      <section id="pobierz" class="wrap">
+        <h2>Pobierz PrawkoRadar</h2>
+        <p>Wybierz sklep dla swojego telefonu.</p>
+      </section>
+    </main>
+    <footer class="wrap">
+      <span>PrawkoRadar jest niezależną aplikacją, niezwiązaną z WORD ani administracją publiczną.</span
+      ><a href="polityka-prywatnosci.html">Polityka prywatności</a>
+    </footer>
+  </body>
+</html>

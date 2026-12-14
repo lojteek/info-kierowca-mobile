@@ -32,13 +32,13 @@ struct MainTabs: View {
 
     var body: some View {
         TabView(selection: $model.tab) {
+            MonitoringTab()
+                .tabItem { Label("Radar", systemImage: "dot.radiowaves.left.and.right") }
+                .tag("monitoring")
             SlotsTab()
                 .tabItem { Label("Terminy", systemImage: "calendar") }
                 .badge(model.bestSlot == nil ? 0 : 1)
                 .tag("terminy")
-            MonitoringTab()
-                .tabItem { Label("Monitoring", systemImage: "dot.radiowaves.left.and.right") }
-                .tag("monitoring")
             AccountTab()
                 .tabItem { Label("Konto", systemImage: "person.crop.circle") }
                 .tag("konto")
@@ -103,10 +103,10 @@ private struct MonitoringTab: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        Page(eyebrow: "PrawkoRadar", title: "Monitoring") {
+        Page(title: "Mój radar") {
             NextSlotHero()
-            QuickActions()
             RadarStatusCard()
+            RadarFilters()
             if !model.hasAccess { AccessCard(compact: true) } else { AccessRow() }
             TodoCard()
         }
@@ -126,113 +126,96 @@ extension AppModel {
     }
 }
 
-/// Big card on top: the earliest slot that beats the current booking, or what the radar is doing.
 private struct NextSlotHero: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        Button { model.tab = "terminy" } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label("Najbliższy wolny termin", systemImage: "scope")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if let best = model.bestSlot {
+        if let best = model.bestSlot {
+            Button { model.tab = "terminy" } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Najbliższy termin").font(.subheadline.weight(.semibold))
+                        Spacer()
                         Text(Theme.relative(best.dateTime.day))
-                            .font(.footnote.weight(.bold))
+                            .font(.footnote.bold())
                             .foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 11)
+                            .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             .background(Theme.mint, in: Capsule())
                     }
-                }
-                if let best = model.bestSlot {
                     Text(SlotText.big(best))
-                        .font(.system(size: 40, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
                     Text("\(ConfigSummary.shortName(best.wordName)) · \(best.examType.label)")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else {
-                    Text(model.state.monitoring ? "Szukam…" : "Radar stoi")
-                        .font(.system(size: 34, weight: .heavy, design: .rounded))
-                    Text(model.state.config?.currentSlotDate.map { "Dam znać o terminie przed \($0.display)." }
-                         ?? "Dam znać, gdy złapię pasujący termin.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    Text("Zobacz szczegóły  →").font(.subheadline.bold()).padding(.top, 8)
                 }
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(.white)
+                .padding(20)
+                .background(LinearGradient(colors: [Theme.blue, Theme.indigo], startPoint: .leading, endPoint: .trailing),
+                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
-            .foregroundStyle(.primary)
-            .heroCard()
+            .buttonStyle(PressableStyle())
         }
-        .buttonStyle(PressableStyle())
     }
 }
 
-/// Four rounded-square shortcuts under the hero.
-private struct QuickActions: View {
+private struct RadarFilters: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let on = model.state.monitoring
-        let canStart = model.state.config?.problems().isEmpty ?? false
-        HStack(alignment: .top) {
-            Button { if on { model.stopMonitoring() } else { model.startMonitoring() } } label: {
-                QuickAction(icon: on ? "pause.fill" : "play.fill", label: on ? "Wstrzymaj" : "Włącz", primary: true)
-            }
-            .disabled(!on && !canStart)
-            .opacity(!on && !canStart ? 0.5 : 1)
-            Spacer(minLength: 4)
-            Button { Task { await model.checkNow() } } label: {
-                QuickAction(icon: "arrow.clockwise", label: "Sprawdź", busy: model.checking)
-            }
-            .disabled(model.checking)
-            Spacer(minLength: 4)
+        let c = model.state.config ?? AppModel.emptyConfig
+        VStack(spacing: 0) {
             NavigationLink {
                 CentersPicker(selection: Binding(
                     get: { model.state.config?.organizationIds ?? [] },
                     set: { ids in model.editConfig { $0.organizationIds = ids } }
                 ))
-            } label: { QuickAction(icon: "mappin.and.ellipse", label: "Ośrodki") }
-            Spacer(minLength: 4)
-            NavigationLink { WhereWhenScreen() } label: { QuickAction(icon: "slider.horizontal.3", label: "Ustaw") }
+            } label: {
+                ValueRow(icon: "mappin.circle.fill", title: "Ośrodki WORD",
+                         value: c.organizationIds.isEmpty ? "Wybierz ośrodki" : c.organizationIds.map { ConfigSummary.shortName(Catalog.centerName($0)) }.joined(separator: ", "))
+            }
+            Divider().padding(.leading, 52)
+            NavigationLink { WhereWhenScreen() } label: {
+                ValueRow(icon: "slider.horizontal.3", title: "Filtry egzaminu", value: range(c))
+            }
         }
-        .buttonStyle(PressableStyle())
-        .padding(.horizontal, 6)
+        .buttonStyle(.plain)
+        .card(padding: 14)
+    }
+
+    private func range(_ c: MonitorConfig) -> String {
+        let from = c.searchStartDate.map { "od \($0.display)" } ?? "od zaraz"
+        let to = c.currentSlotDate.map { "przed \($0.display)" } ?? "bez limitu"
+        let hours = c.earliestHour == 0 && c.latestHour == 24 ? "" : " · \(c.earliestHour)–\(c.latestHour)"
+        return "Szukam \(from), \(to)\(hours)"
     }
 }
 
-private struct QuickAction: View {
-    let icon: String
-    let label: String
-    var primary = false
-    var busy = false
+private struct RadarControls: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        VStack(spacing: 8) {
-            ZStack {
-                if busy { ProgressView().tint(primary ? .white : Theme.blue) }
-                else { Image(systemName: icon).font(.system(size: 21, weight: .semibold)) }
+        let on = model.state.monitoring
+        let canStart = model.state.config?.problems().isEmpty ?? false
+        let check = Label(model.checking ? "Sprawdzam…" : "Sprawdź", systemImage: "arrow.clockwise")
+        let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            if on {
+                Button { model.stopMonitoring() } label: { Text("Wstrzymaj").secondaryButton() }
+            } else {
+                Button { model.startMonitoring() } label: { Text("Włącz").primaryButton(enabled: canStart) }
+                    .disabled(!canStart)
             }
-            .foregroundStyle(primary ? Color.white : Theme.blue)
-            .frame(width: 64, height: 64)
-            .background {
-                if primary {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(LinearGradient(colors: [Theme.blue, Theme.indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .shadow(color: Theme.blue.opacity(0.35), radius: 10, y: 5)
-                } else {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.card)
-                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-                }
+            Button { Task { await model.checkNow() } } label: {
+                if on { check.primaryButton() } else { check.secondaryButton() }
             }
-            Text(label).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+            .disabled(model.checking)
         }
-        .frame(width: 74)
+        .buttonStyle(PressableStyle())
     }
 }
 
@@ -246,13 +229,10 @@ private struct RadarStatusCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Radar obserwuje").font(.subheadline).foregroundStyle(.secondary)
-                    Text(SlotText.centers(c.organizationIds.count))
-                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                    Text("Monitoring").font(.title3.bold())
                     StatusChip(mood: mood, minutes: c.effectivePollInterval / 60)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Kat. \(Catalog.categories.first { $0.id == c.category }?.code ?? "—") · \(ConfigSummary.examLabel(c.examTypes))")
-                        Text(range(c))
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -293,16 +273,11 @@ private struct RadarStatusCard: View {
                         .foregroundStyle(Theme.orange)
                 }
             }
+            RadarControls()
         }
         .card(padding: 20)
     }
 
-    private func range(_ c: MonitorConfig) -> String {
-        let from = c.searchStartDate.map { "od \($0.display)" } ?? "od zaraz"
-        let to = c.currentSlotDate.map { "przed \($0.display)" } ?? "bez limitu"
-        let hours = c.earliestHour == 0 && c.latestHour == 24 ? "" : " · \(c.earliestHour)–\(c.latestHour)"
-        return "Szukam \(from), \(to)\(hours)"
-    }
 }
 
 private struct StatusChip: View {
@@ -368,7 +343,7 @@ private struct CountdownRing: View {
                     }
                 }
             }
-            .frame(width: 104, height: 104)
+            .frame(width: 88, height: 88)
         }
     }
 }
@@ -401,7 +376,7 @@ private struct AccessRow: View {
     }
 }
 
-/// "Gdzie i kiedy" as its own screen (from the Ustaw shortcut).
+/// "Gdzie i kiedy" as its own screen (from Filtry egzaminu).
 struct WhereWhenScreen: View {
     var body: some View {
         ScrollView {
@@ -923,11 +898,11 @@ private struct SlotsTab: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        Page(eyebrow: "PrawkoRadar", title: "Wolne terminy") {
+        Page(title: "Terminy") {
             CheckedLine()
             if let best = model.bestSlot { BestSlotHero(slot: best) } else { NoBestCard() }
-            CaughtSection()
             AvailableSection()
+            CaughtSection()
         }
         .refreshable { await model.checkNow() }
     }
@@ -1080,6 +1055,7 @@ private struct SlotRow: View {
 }
 
 private struct CaughtSection: View {
+    @State private var expanded = false
     @EnvironmentObject private var model: AppModel
 
     private func when(_ date: Date) -> String {
@@ -1094,17 +1070,18 @@ private struct CaughtSection: View {
     var body: some View {
         let caught = model.state.caught ?? []
         let available = Set(model.state.hits.map(\.signature))
-        let shown = Array(caught.prefix(8))
+        let freeCount = caught.filter { available.contains($0.slot.signature) }.count
+        let centers = Set(caught.map { $0.slot.wordId }).count
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "Ostatnio złapane", trailing: caught.isEmpty ? nil : (caught.count > 8 ? "8 z \(caught.count)" : "\(caught.count)"))
+            SectionTitle(title: "Historia radaru", trailing: nil)
             if caught.isEmpty {
                 Text("Tu zobaczysz każdy wcześniejszy termin, który radar złapał — także te, które ktoś już zajął.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
+                DisclosureGroup(isExpanded: $expanded) {
+                    ForEach(Array(caught.enumerated()), id: \.element.id) { index, item in
                         let free = available.contains(item.slot.signature)
                         Button {
                             if free { model.sheet = .reservation }
@@ -1116,7 +1093,14 @@ private struct CaughtSection: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(!free)
-                        if index < shown.count - 1 { Divider().padding(.leading, 62) }
+                        if index < caught.count - 1 { Divider().padding(.leading, 62) }
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("W historii: \(caught.count) · nadal wolne: \(freeCount)")
+                            .font(.subheadline.bold()).foregroundStyle(.primary)
+                        Text("\(SlotText.centers(centers)) · " + (expanded ? "Zwiń historię" : "Pokaż historię"))
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .card(padding: 14)
@@ -1129,10 +1113,12 @@ private struct AvailableSection: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let hits = Array(model.state.hits.prefix(20))
+        let best = model.bestSlot?.signature
+        let remaining = model.state.hits.filter { $0.signature != best }
+        let hits = Array(remaining.prefix(20))
         if !hits.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                SectionTitle(title: "Wszystkie wolne", trailing: "\(model.state.hits.count)")
+                SectionTitle(title: best == nil ? "Wolne terminy" : "Pozostałe wolne", trailing: "\(remaining.count)")
                 VStack(spacing: 0) {
                     ForEach(Array(hits.enumerated()), id: \.element.id) { index, slot in
                         Button { model.sheet = .reservation } label: {

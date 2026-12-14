@@ -25,7 +25,7 @@ Wersja mobilna projektu [info-kierowca-notifier](https://github.com/FilipNowakow
 - **Sprawdza w tle** co 6 minut (do ustawienia; częściej serwis nie pozwala), z zachowaniem limitu serwisu (~10 wyszukiwań/h).
 - **Powiadamia** z dźwiękiem i wibracją, gdy pojawi się wcześniejszy termin. Dotknięcie otwiera stronę
   rezerwacji już zalogowaną.
-- **Ostatnio złapane** — historia terminów wcześniejszych od Twojego, z godziną złapania i informacją,
+- **Historia radaru** — historia terminów wcześniejszych od Twojego, z godziną złapania i informacją,
   czy termin jest nadal wolny.
 - **Logowanie raz** przez login.gov.pl (Profil Zaufany lub mObywatel); numer PKK i kategoria
   pobierają się z konta.
@@ -59,8 +59,8 @@ Potem aplikacja ma cztery zakładki na dole:
 
 | Zakładka | Co tam jest |
 |---|---|
-| **Terminy** | najbliższy wolny termin wcześniejszy od Twojego (z przyciskiem „Zarezerwuj”), „Ostatnio złapane” i wszystkie wolne terminy |
-| **Monitoring** | radar z odliczaniem do następnego sprawdzenia, start/stop, „Gdzie i kiedy” (ośrodki, egzamin, kategoria, termin, godziny, PKK) |
+| **Radar** | najbliższy termin, odliczanie, włączanie i wstrzymywanie, sprawdzanie ręczne, ośrodki i filtry egzaminu |
+| **Terminy** | szczegóły najlepszego terminu i przycisk rezerwacji, pozostałe wolne miejsca oraz rozwijana historia radaru |
 | **Konto** | konto PrawkoRadar, dostęp 20 zł / 30 dni, połączenie z info-kierowca.pl, automatyczne logowanie Profilem Zaufanym |
 | **Ustawienia** | częstotliwość sprawdzania, „Sprawdź teraz”, zgody telefonu, pomoc, konfiguracja od nowa, dziennik |
 
@@ -314,3 +314,37 @@ aplikację na symulator (bez podpisu), a wygenerowany projekt Xcode udostępnia 
 
 MIT — zobacz [LICENSE](LICENSE). Dane ośrodków WORD i kategorii oraz logika logowania pochodzą
 z [info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-notifier) (MIT).
+
+## Strona i statystyki publiczne
+
+Strona w `docs/` działa bez bundlera. Uruchom `python -m http.server 3000 --directory docs`.
+Wyszukiwarka obejmuje katalog z Androida. Po zmianie katalogu odśwież dane poleceniem
+`python scripts/public_stats.py --demo`. W repozytorium pozostaw przykładowy `docs/stats.js`.
+Przed publikacją podmień adresy wyszukiwania sklepów w `docs/index.html` na zweryfikowane
+linki do produktu i sprawdź cenę w sklepach.
+
+### Dane z Firestore
+
+- Testy uruchom poleceniem `python -B -m unittest discover -s scripts`.
+- W środowisku z Google Application Default Credentials i dostępem do odczytu Firestore
+  zainstaluj `python -m pip install google-cloud-firestore==2.21.0` i wykonaj
+  `python scripts/public_stats.py`. Skrypt nadpisze `docs/stats.js` dopiero po odczycie danych.
+  Plik zawiera publiczny katalog, datę i zestawienia z 7 oraz 30 pełnych dni w Polsce.
+- Źródłem jest `stats_events`. Zapytanie odczytuje zdarzenia z ostatnich 30 pełnych dni
+  (płatne odczyty dokumentów), pobiera tylko `type`, `wordId` i `ts`. Liczymy każde
+  `caught` z rozpoznanym ośrodkiem. Wielu użytkowników może wykryć tę samą ofertę.
+  Dane zależą od aktywności i wersji aplikacji. Nie można z nich wywnioskować liczby
+  rezerwacji ani faktycznego momentu zwolnienia miejsca. Telemetria pochodzi z urządzeń.
+  Reguły prywatnych kolekcji pozostają bez zmian.
+
+### Opcjonalna publikacja przez GitHub Pages
+
+Workflow `website.yml` jest domyślnie wyłączony. Aby go użyć, ustaw źródło Pages na GitHub
+Actions i skonfiguruj Google Workload Identity Federation dla tego repozytorium i gałęzi
+`main` z kontem usługi mającym tylko odczyt Firestore. W zmiennych GitHub Actions ustaw
+`RADAR_PROJECT_ID`, `RADAR_IDENTITY_PROVIDER` (pełna nazwa dostawcy) i `RADAR_READER`
+(e-mail konta usługi). Po sprawdzeniu zawartości katalogu `docs/`, w tym istniejącego panelu
+admina i polityki prywatności, ustaw `PUBLISH_RADAR_STATS=true`. Uruchom workflow ręcznie
+z `main` lub poczekaj do 03:17 UTC. Publikuje cały katalog `docs/` z aktualnym zestawieniem
+bez zapisywania danych produkcyjnych w historii Git. Jeśli odczyt się nie powiedzie,
+poprzednia publikacja pozostaje dostępna.
