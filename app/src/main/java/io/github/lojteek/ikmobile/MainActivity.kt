@@ -385,6 +385,21 @@ class MainActivity : Activity() {
                 }
             }
         }
+        val rlUntil = store.rateLimitUntil * 1000
+        if (store.outcome == Outcome.RATE_LIMITED.name && rlUntil > System.currentTimeMillis()) {
+            val banner = Ui.text(this, "", 13.5f, medium = true, color = Palette.AMBER).apply {
+                background = Ui.rounded(Palette.alpha(Palette.AMBER, 0.12f), dp(12).toFloat())
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            val prevTick = tick
+            tick = {
+                prevTick?.invoke()
+                val s = ((rlUntil - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+                banner.text = "info-kierowca.pl wstrzymał wyszukiwanie — wróci za %d:%02d".format(s / 60, s % 60)
+            }
+            tick?.invoke()
+            card.addFull(banner, 14)
+        }
         content.addFull(card, 18)
     }
 

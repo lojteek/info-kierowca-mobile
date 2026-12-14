@@ -260,6 +260,18 @@ private struct RadarStatusCard: View {
                 Spacer(minLength: 0)
                 CountdownRing(mood: mood)
             }
+            if model.state.outcome == .rateLimited, model.state.rateLimitUntil > Date().timeIntervalSince1970 {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let left = max(0, Int(model.state.rateLimitUntil - ctx.date.timeIntervalSince1970))
+                    Label("info-kierowca.pl wstrzymał wyszukiwanie — wróci za \(left / 60):\(String(format: "%02d", left % 60))",
+                          systemImage: "hourglass")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.amber)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Theme.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+            }
             if mood == .attention {
                 VStack(alignment: .leading, spacing: 10) {
                     Label(model.state.message.isEmpty ? (model.state.outcome?.label ?? "Wymaga uwagi") : model.state.message,

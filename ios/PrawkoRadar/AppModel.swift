@@ -37,6 +37,7 @@ struct PersistedState: Codable {
     var rateLimitUntil: TimeInterval = 0
     var lastNotifiedSignature = ""
     var authNotified = false
+    var rateLimitNotified: TimeInterval = 0
     var log: [String] = []
     var prefillPkk: String?
     var prefillCategory: Int?
@@ -137,6 +138,7 @@ final class AppModel: ObservableObject {
         change(&c)
         state.config = c
         state.lastNotifiedSignature = ""
+        state.rateLimitNotified = 0
     }
 
     static var emptyConfig: MonitorConfig {
@@ -343,6 +345,13 @@ final class AppModel: ObservableObject {
         var next = Date().addingTimeInterval(interval)
         if state.rateLimitUntil > next.timeIntervalSince1970 { next = Date(timeIntervalSince1970: state.rateLimitUntil + 2) }
         state.nextCheckAt = next
+        if outcome == .rateLimited, state.rateLimitUntil > state.rateLimitNotified {
+            state.rateLimitNotified = state.rateLimitUntil
+            if state.monitoring { Notifier.rateLimited(until: Date(timeIntervalSince1970: state.rateLimitUntil)) }
+        } else if outcome != .rateLimited {
+            state.rateLimitNotified = 0
+            Notifier.cancel(Notifier.limitId)
+        }
         if outcome.needsLogin { onSessionLost() }
         return outcome
     }

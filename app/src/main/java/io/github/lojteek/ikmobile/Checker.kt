@@ -36,6 +36,17 @@ class Checker(private val context: Context) {
         return outcome
     }
 
+    /** Record a rate-limit block and tell the user once per block, with a live countdown. */
+    private fun rateLimited(untilSec: Long, serverSide: Boolean): Outcome {
+        store.rateLimitUntil = untilSec
+        if (store.monitoringEnabled && untilSec > store.rateLimitNotified) {
+            store.rateLimitNotified = untilSec
+            Notifications.rateLimited(context, untilSec * 1000)
+        }
+        val prefix = if (serverSide) "serwer: do " else "do "
+        return finish(Outcome.RATE_LIMITED, prefix + Ui.time(untilSec * 1000))
+    }
+
     fun run(): Outcome {
         // Sample data only: never touch the network or the real account.
         if (Demo.active) {
@@ -60,11 +71,8 @@ class Checker(private val context: Context) {
 
         // 2. Stay under the search quota.
         val nowSec = System.currentTimeMillis() / 1000
-        if (store.rateLimitUntil > nowSec) return finish(Outcome.RATE_LIMITED, "do ${Ui.time(store.rateLimitUntil * 1000)}")
-        SearchQuota.localResumeAt(store.searchTimes, nowSec)?.let {
-            store.rateLimitUntil = it
-            return finish(Outcome.RATE_LIMITED, "do ${Ui.time(it * 1000)}")
-        }
+        if (store.rateLimitUntil > nowSec) return rateLimited(store.rateLimitUntil, serverSide = false)
+        SearchQuota.localResumeAt(store.searchTimes, nowSec)?.let { return rateLimited(it, serverSide = false) }
 
         // 3. Search.
         val today = LocalDate.now()
@@ -73,10 +81,7 @@ class Checker(private val context: Context) {
         when (result.status) {
             null -> return finish(Outcome.NETWORK_ERROR, "nie można połączyć się z info-kierowca.pl")
             401, 403, 500 -> return finish(Outcome.AUTH_EXPIRED, "wyszukiwanie: HTTP ${result.status}")
-            429 -> {
-                store.rateLimitUntil = SearchQuota.resumeAfter429(result::header, store.searchTimes, nowSec)
-                return finish(Outcome.RATE_LIMITED, "serwer: do ${Ui.time(store.rateLimitUntil * 1000)}")
-            }
+            429 -> return rateLimited(SearchQuota.resumeAfter429(result::header, store.searchTimes, nowSec), serverSide = true)
             200 -> {}
             else -> {
                 val why = StaticData.serverMessage(result.body) ?: result.body.take(160)
@@ -87,6 +92,8 @@ class Checker(private val context: Context) {
         // An HTTP 200 used up one search even if its body turns out to be unusable.
         store.searchTimes = SearchQuota.record(store.searchTimes, nowSec)
         store.rateLimitUntil = SearchQuota.resumeAfterLastAllowed(result::header, nowSec) ?: 0L
+        store.rateLimitNotified = 0L
+        Notifications.cancelRateLimit(context)
 
         val slots = try {
             Search.parse(result.body, config, searchStartDate(config.searchStartDate, today))

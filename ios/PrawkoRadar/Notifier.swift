@@ -7,6 +7,7 @@ enum Notifier {
     static let slotId = "slot"
     static let authId = "auth"
     static let sessionId = "session-expiry"
+    static let limitId = "rate-limit"
 
     static func requestAuthorization() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
@@ -32,6 +33,12 @@ enum Notifier {
         if all.count > 5 { lines += "\n… i \(all.count - 5) więcej" }
         post(id: slotId, title: "Wcześniejszy termin: \(best.describe)",
              body: lines + "\nDotknij, aby otworzyć rezerwację.", route: "reservation")
+    }
+
+    static func rateLimited(until: Date) {
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        post(id: limitId, title: "info-kierowca.pl wstrzymał wyszukiwanie",
+             body: "Osiągnięto godzinny limit. Radar wznowi sam o \(f.string(from: until)).", route: "monitoring")
     }
 
     static func sessionExpired() {

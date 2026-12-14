@@ -46,6 +46,7 @@ class Store(context: Context) {
     var message by string("message", "")
     var hitsJson by string("hits", "")
     var rateLimitUntil by long("rate_limit_until", 0L) // epoch seconds
+    var rateLimitNotified by long("rate_limit_notified", 0L) // epoch seconds of the block we already told them about
     var lastNotifiedSignature by string("last_notified_signature", "")
     var authNotified by bool("auth_notified", false)
 
@@ -69,6 +70,7 @@ class Store(context: Context) {
     fun editConfig(change: (MonitorConfig) -> MonitorConfig) {
         config = change(config ?: emptyConfig())
         lastNotifiedSignature = ""
+        rateLimitNotified = 0L
     }
 
     var hits: List<Slot>

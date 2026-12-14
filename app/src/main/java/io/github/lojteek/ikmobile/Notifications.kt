@@ -17,11 +17,13 @@ object Notifications {
     const val CHANNEL_MONITOR = "monitor"
     const val CHANNEL_SLOTS = "slots"
     const val CHANNEL_AUTH = "auth"
+    const val CHANNEL_LIMIT = "limit"
 
     const val ID_MONITOR = 1
     const val ID_SLOT = 2
     const val ID_AUTH = 3
     const val ID_STOPPED = 4
+    const val ID_LIMIT = 5
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -41,6 +43,12 @@ object Notifications {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_AUTH, "Logowanie", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Sesja wygasła lub automatyczne logowanie się nie udało"
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_LIMIT, "Limit wyszukiwań", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "info-kierowca.pl chwilowo wstrzymał wyszukiwanie"
+                setShowBadge(false)
             },
         )
     }
@@ -109,6 +117,26 @@ object Notifications {
     }
 
     fun cancelAuth(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ID_AUTH)
+
+    /** info-kierowca.pl hit the per-account limit; show a live countdown to when it lifts. */
+    fun rateLimited(context: Context, untilMillis: Long) {
+        if (!canPost(context)) return
+        val at = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(untilMillis))
+        val n = Notification.Builder(context, CHANNEL_LIMIT)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("info-kierowca.pl wstrzymał wyszukiwanie")
+            .setContentText("Radar wznowi sam o $at")
+            .setWhen(untilMillis)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(context))
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(ID_LIMIT, n)
+    }
+
+    fun cancelRateLimit(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ID_LIMIT)
 
     fun stopped(context: Context, text: String) {
         if (!canPost(context)) return
