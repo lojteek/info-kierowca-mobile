@@ -186,7 +186,7 @@ struct OnboardingView: View {
                 ForEach(config.organizationIds, id: \.self) { id in
                     HStack(spacing: 12) {
                         IconBadge(systemName: "mappin", color: Theme.blue, size: 32)
-                        Text(Catalog.centerName(id)).font(.body.weight(.medium))
+                        Text(ConfigSummary.shortName(Catalog.centerName(id))).font(.body.weight(.medium))
                         Spacer()
                         Button {
                             model.editConfig { $0.organizationIds.removeAll { $0 == id } }

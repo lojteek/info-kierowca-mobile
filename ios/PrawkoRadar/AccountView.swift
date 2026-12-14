@@ -404,7 +404,7 @@ struct SettingsTab: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(ok)
+        .allowsHitTesting(!ok)
     }
 
     private func linkRow(_ icon: String, _ title: String) -> some View {

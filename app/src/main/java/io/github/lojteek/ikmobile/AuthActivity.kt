@@ -118,9 +118,10 @@ class AuthActivity : Activity() {
 
         // Or.
         val or = Ui.row(this).apply { setPadding(dp(4), dp(18), dp(4), dp(14)) }
-        or.addWeighted(Ui.divider(this))
+        val line = { Ui.divider(this).also { or.addView(it, LinearLayout.LayoutParams(0, maxOf(1, dp(1) / 2), 1f)) } }
+        line()
         or.addView(Ui.text(this, "lub", 13f, color = pal.secondary).apply { setPadding(dp(12), 0, dp(12), 0) })
-        or.addWeighted(Ui.divider(this))
+        line()
         content.addFull(or)
 
         content.addFull(providerButton("Kontynuuj z Google", R.drawable.ic_google, tinted = false, dark = false) { social { Account.google(this, it) } })
