@@ -1,0 +1,63 @@
+name: TerminyWORD
+options:
+  bundleIdPrefix: io.github.lojteek
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+packages:
+  IKCore:
+    path: IKCore
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  TerminyWORD:
+    type: application
+    platform: iOS
+    sources:
+      - path: TerminyWORD
+    dependencies:
+      - package: IKCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.lojteek.ikmobile
+        PRODUCT_NAME: TerminyWORD
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        # Set your Apple team id here or in Xcode (Signing & Capabilities).
+        DEVELOPMENT_TEAM: ""
+        ENABLE_PREVIEWS: YES
+    info:
+      path: TerminyWORD/Info.plist
+      properties:
+        CFBundleDisplayName: Terminy WORD
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - io.github.lojteek.ikmobile.refresh
+        ITSAppUsesNonExemptEncryption: false
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+
+schemes:
+  TerminyWORD:
+    build:
+      targets:
+        TerminyWORD: all
+    run:
+      config: Debug
+    archive:
+      config: Release

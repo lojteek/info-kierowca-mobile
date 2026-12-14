@@ -8,3 +8,11 @@ local.properties
 *.keystore
 *.jks
 !debug.keystore
+
+# iOS: the Xcode project is generated from ios/project.yml by XcodeGen
+ios/*.xcodeproj
+ios/TerminyWORD/Info.plist
+ios/IKCore/.build/
+ios/IKCore/.swiftpm/
+xcuserdata/
+DerivedData/

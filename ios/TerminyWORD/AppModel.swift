@@ -1,0 +1,316 @@
+import BackgroundTasks
+import Foundation
+import IKCore
+import SwiftUI
+import UIKit
+
+enum Outcome: String, Codable {
+    case setupIncomplete, noSession, authExpired, networkError, unexpected, rateLimited, noSlot, slotFound
+
+    var label: String {
+        switch self {
+        case .setupIncomplete: return "Uzupełnij ustawienia"
+        case .noSession: return "Brak sesji — zaloguj się"
+        case .authExpired: return "Sesja wygasła"
+        case .networkError: return "Brak połączenia"
+        case .unexpected: return "Nieoczekiwana odpowiedź serwera"
+        case .rateLimited: return "Limit wyszukiwań — czekam"
+        case .noSlot: return "Brak wcześniejszych terminów"
+        case .slotFound: return "Jest wcześniejszy termin!"
+        }
+    }
+
+    var needsLogin: Bool { self == .noSession || self == .authExpired }
+}
+
+/// Everything that survives a restart, kept as one JSON blob in UserDefaults.
+struct PersistedState: Codable {
+    var config: MonitorConfig?
+    var monitoring = false
+    var sessionCapturedAt: Date?
+    var lastCheckAt: Date?
+    var nextCheckAt: Date?
+    var outcome: Outcome?
+    var message = ""
+    var hits: [Slot] = []
+    var searchTimes: [TimeInterval] = []
+    var rateLimitUntil: TimeInterval = 0
+    var lastNotifiedSignature = ""
+    var authNotified = false
+    var log: [String] = []
+    var prefillPkk: String?
+    var prefillCategory: Int?
+}
+
+enum Sheet: Identifiable {
+    case login(auto: Bool)
+    case reservation
+
+    var id: String {
+        switch self {
+        case .login: return "login"
+        case .reservation: return "reservation"
+        }
+    }
+}
+
+/// Loads the WORD centers and license categories shipped with the app.
+enum Catalog {
+    static let centers: [WordCenter] = load("word_centers").map(StaticData.centers) ?? []
+    static let categories: [LicenseCategory] = load("categories").map(StaticData.categories) ?? []
+
+    private static func load(_ name: String) -> Data? {
+        Bundle.main.url(forResource: name, withExtension: "json").flatMap { try? Data(contentsOf: $0) }
+    }
+
+    static func centerName(_ id: Int) -> String { centers.first { $0.id == id }?.name ?? "WORD #\(id)" }
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+    static let refreshTaskId = "io.github.lojteek.ikmobile.refresh"
+    private static let defaultsKey = "state.v1"
+
+    @Published var state: PersistedState { didSet { save() } }
+    @Published var sheet: Sheet?
+    @Published private(set) var checking = false
+    @Published private(set) var hasSession = false
+    @Published private(set) var notificationsAllowed = true
+
+    private var timer: Timer?
+    private var isActive = false
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
+           let decoded = try? JSONDecoder().decode(PersistedState.self, from: data) {
+            state = decoded
+        } else {
+            state = PersistedState()
+        }
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(state) { UserDefaults.standard.set(data, forKey: Self.defaultsKey) }
+    }
+
+    func log(_ line: String) {
+        let f = DateFormatter()
+        f.dateFormat = "dd.MM HH:mm:ss"
+        state.log = Array((["\(f.string(from: Date()))  \(line)"] + state.log).prefix(60))
+    }
+
+    var sessionExpiry: Date? { state.sessionCapturedAt?.addingTimeInterval(Api.sessionLifetime) }
+
+    // MARK: Lifecycle
+
+    func sceneBecameActive() {
+        isActive = true
+        Task {
+            hasSession = await CookieJar.hasSession()
+            notificationsAllowed = await Notifier.isAuthorized()
+        }
+        startTimer()
+        tick()
+    }
+
+    func sceneWentToBackground() {
+        isActive = false
+        timer?.invalidate()
+        timer = nil
+        scheduleBackgroundRefresh()
+    }
+
+    private func startTimer() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in
+            Task { @MainActor in AppModel.shared.tick() }
+        }
+    }
+
+    /// While the app is open, check whenever the next check is due.
+    private func tick() {
+        guard state.monitoring, !checking else { return }
+        if (state.nextCheckAt ?? .distantPast) <= Date() {
+            Task { await checkNow() }
+        }
+    }
+
+    func startMonitoring() {
+        state.monitoring = true
+        state.authNotified = false
+        state.nextCheckAt = nil
+        log("Monitorowanie uruchomione")
+        Task {
+            notificationsAllowed = await Notifier.requestAuthorization()
+            await checkNow()
+        }
+        if let captured = state.sessionCapturedAt { Notifier.scheduleSessionReminder(capturedAt: captured) }
+    }
+
+    func stopMonitoring() {
+        state.monitoring = false
+        state.nextCheckAt = nil
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskId)
+        Notifier.cancel(Notifier.sessionId)
+        log("Monitorowanie zatrzymane")
+    }
+
+    /// iOS decides when this actually runs: usually every 15 min to a few hours.
+    func scheduleBackgroundRefresh() {
+        guard state.monitoring else { return }
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskId)
+        let interval = TimeInterval(state.config?.effectivePollInterval ?? Api.defaultPollInterval)
+        request.earliestBeginDate = max(Date().addingTimeInterval(interval), state.nextCheckAt ?? .distantPast)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    func backgroundRefresh() async {
+        scheduleBackgroundRefresh()
+        await checkNow()
+        scheduleBackgroundRefresh()
+    }
+
+    func open(route: String?) {
+        switch route {
+        case "reservation": sheet = .reservation
+        case "login": sheet = .login(auto: Keychain.hasCredentials)
+        default: break
+        }
+    }
+
+    func onLoginSuccess(profiles: [PkkProfile]) {
+        state.sessionCapturedAt = Date()
+        state.authNotified = false
+        hasSession = true
+        log("Zalogowano")
+        Notifier.cancel(Notifier.authId)
+        if state.monitoring, let captured = state.sessionCapturedAt { Notifier.scheduleSessionReminder(capturedAt: captured) }
+        if let profile = profiles.first, (state.config?.profileNumber ?? "").isEmpty {
+            state.prefillPkk = profile.pkkNumber
+            state.prefillCategory = StaticData.categoryId(forName: profile.categoryName, in: Catalog.categories)
+            if var config = state.config {
+                config.profileNumber = profile.pkkNumber
+                config.category = state.prefillCategory ?? config.category
+                state.config = config
+            }
+            log("Pobrano numer PKK z konta (kat. \(profile.categoryName))")
+        }
+        state.nextCheckAt = nil
+        Task { await checkNow() }
+    }
+
+    func logout() async {
+        await CookieJar.clearSession()
+        state.sessionCapturedAt = nil
+        hasSession = false
+        Notifier.cancel(Notifier.sessionId)
+        log("Sesja usunięta")
+    }
+
+    // MARK: Checking
+
+    /// One polling cycle: keep the session alive, search, compare with the current
+    /// booking, notify. A port of the desktop app's run_check().
+    @discardableResult
+    func checkNow() async -> Outcome? {
+        guard !checking else { return nil }
+        checking = true
+        let outcome = await runCheck()
+        checking = false
+        hasSession = await CookieJar.hasSession()
+        let interval = TimeInterval(state.config?.effectivePollInterval ?? Api.defaultPollInterval)
+        var next = Date().addingTimeInterval(interval)
+        if state.rateLimitUntil > next.timeIntervalSince1970 { next = Date(timeIntervalSince1970: state.rateLimitUntil + 2) }
+        state.nextCheckAt = next
+        if outcome.needsLogin { onSessionLost() }
+        return outcome
+    }
+
+    private func onSessionLost() {
+        hasSession = false
+        // In the foreground, go straight to the login (it fills in Profil Zaufany by itself).
+        if isActive && UIApplication.shared.applicationState == .active {
+            if sheet == nil { sheet = .login(auto: Keychain.hasCredentials) }
+        } else if state.monitoring && !state.authNotified {
+            state.authNotified = true
+            Notifier.sessionExpired()
+        }
+    }
+
+    private func finish(_ outcome: Outcome, _ message: String = "") -> Outcome {
+        state.lastCheckAt = Date()
+        state.outcome = outcome
+        state.message = message
+        log(outcome.label + (message.isEmpty ? "" : ": \(message)"))
+        return outcome
+    }
+
+    private func time(_ seconds: TimeInterval) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f.string(from: Date(timeIntervalSince1970: seconds))
+    }
+
+    private func runCheck() async -> Outcome {
+        guard let config = state.config, config.problems().isEmpty else {
+            return finish(.setupIncomplete, state.config?.problems().joined(separator: "; ") ?? "")
+        }
+        guard await CookieJar.hasSession() else { return finish(.noSession) }
+
+        // 1. Keep the session alive (renews the short-lived access token).
+        let refresh = await HTTP.request(Api.refreshURL)
+        switch refresh.status {
+        case nil: return finish(.networkError, "nie można połączyć się z info-kierowca.pl")
+        case 200, 204: break
+        // A 500 from refresh has been observed to mean an expired cookie too.
+        case 401, 403, 404, 500: return finish(.authExpired, "odświeżenie sesji: HTTP \(refresh.status!)")
+        default: return finish(.unexpected, "odświeżenie sesji: HTTP \(refresh.status!)")
+        }
+
+        // 2. Stay under the search quota.
+        let now = Date().timeIntervalSince1970
+        if state.rateLimitUntil > now { return finish(.rateLimited, "do \(time(state.rateLimitUntil))") }
+        if let resume = SearchQuota.localResumeAt(state.searchTimes, now: now) {
+            state.rateLimitUntil = resume
+            return finish(.rateLimited, "do \(time(resume))")
+        }
+
+        // 3. Search.
+        let today = LocalDay.today()
+        let request = Search.buildRequest(config: config, today: today, allCenterIds: Catalog.centers.map(\.id))
+        let result = await HTTP.request(request.url, method: "POST", body: request.bodyData)
+        switch result.status {
+        case nil: return finish(.networkError, "nie można połączyć się z info-kierowca.pl")
+        case 401, 403, 500: return finish(.authExpired, "wyszukiwanie: HTTP \(result.status!)")
+        case 429:
+            state.rateLimitUntil = SearchQuota.resumeAfter429(header: result.header, times: state.searchTimes, now: now)
+            return finish(.rateLimited, "serwer: do \(time(state.rateLimitUntil))")
+        case 200: break
+        default: return finish(.unexpected, "wyszukiwanie: HTTP \(result.status!) \(result.text.prefix(160))")
+        }
+
+        // An HTTP 200 used up one search even if its body turns out to be unusable.
+        state.searchTimes = SearchQuota.record(state.searchTimes, now: now)
+        state.rateLimitUntil = SearchQuota.resumeAfterLastAllowed(header: result.header, now: now) ?? 0
+
+        let slots: [Slot]
+        do {
+            slots = try Search.parse(result.data, config: config, lower: searchStartDate(config.searchStartDate, today: today))
+        } catch {
+            return finish(.unexpected, "nie udało się odczytać odpowiedzi")
+        }
+        state.hits = slots
+
+        let better = slots.filter { $0.isBetter(than: config.currentSlotDate) }
+        guard let best = better.first else {
+            state.lastNotifiedSignature = ""
+            return finish(.noSlot, slots.isEmpty ? "" : "\(slots.count) pasujących, ale nie wcześniej niż obecny termin")
+        }
+        if best.signature != state.lastNotifiedSignature {
+            state.lastNotifiedSignature = best.signature
+            Notifier.slotFound(best: best, all: better)
+        }
+        return finish(.slotFound, best.describe)
+    }
+}

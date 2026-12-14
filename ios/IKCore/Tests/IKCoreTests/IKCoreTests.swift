@@ -1,0 +1,168 @@
+import XCTest
+@testable import IKCore
+
+final class IKCoreTests: XCTestCase {
+    let config = MonitorConfig(
+        organizationIds: [26], category: 5, profileNumber: "12345678901234567890",
+        examTypes: [.theoretical], currentSlotDate: LocalDay(year: 2026, month: 9, day: 1),
+        searchStartDate: LocalDay(year: 2026, month: 8, day: 20)
+    )
+
+    func testDates() {
+        XCTAssertEqual(LocalDay(iso: "2026-02-28")!.adding(days: 1).iso, "2026-03-01")
+        XCTAssertEqual(SlotDateTime(api: "2026-08-20T10:05:00.000+02:00")!.iso, "2026-08-20T10:05")
+        XCTAssertNil(SlotDateTime(api: "nonsense"))
+        let today = LocalDay(year: 2026, month: 8, day: 9)
+        XCTAssertEqual(searchStartDate(nil, today: today).iso, "2026-08-11")
+        XCTAssertEqual(searchStartDate(LocalDay(year: 2026, month: 8, day: 1), today: today).iso, "2026-08-11")
+        XCTAssertEqual(searchStartDate(LocalDay(year: 2026, month: 8, day: 20), today: today).iso, "2026-08-20")
+    }
+
+    func testMultiCenterRequestIsPaddedToFive() {
+        var cfg = config
+        cfg.organizationIds = [26, 25]
+        let req = Search.buildRequest(config: cfg, today: LocalDay(year: 2026, month: 8, day: 9),
+                                      allCenterIds: [1, 2, 3, 4, 25, 26, 99])
+        XCTAssertEqual(req.url, Api.multiCenterSearchURL)
+        let ids = req.body["organizationId"] as! [Int]
+        XCTAssertEqual(ids.count, 5)
+        XCTAssertEqual(Array(ids.prefix(2)), [26, 25])
+        XCTAssertEqual(Set(ids).count, 5)
+        XCTAssertEqual(req.body["startDate"] as? String, "2026-08-20")
+        XCTAssertFalse(req.bodyData.isEmpty)
+    }
+
+    func testSingleCenterUsesOneCenterEndpoint() {
+        let req = Search.buildRequest(config: config, today: LocalDay(year: 2026, month: 8, day: 9), allCenterIds: [1, 26])
+        XCTAssertEqual(req.url, Api.oneCenterSearchURL)
+        XCTAssertEqual((req.body["organizationId"] as! [Int]).count, 1)
+    }
+
+    func testParsesMultiCenterAndFilters() throws {
+        var cfg = config
+        cfg.organizationIds = [26, 25]
+        cfg.earliestHour = 8
+        cfg.latestHour = 16
+        let body = """
+        [{"wordId": 26, "wordName": "WORD Test", "examCollectionForDay": [
+            {"examType": "Theoretical", "theoryDateTime": "2026-08-19T10:00:00", "placeTheoryAmount": 1},
+            {"examType": "Theoretical", "theoryDateTime": "2026-08-21T10:00:00", "placeTheoryAmount": 2, "theoryId": 77},
+            {"examType": "Theoretical", "theoryDateTime": "2026-08-22T17:00:00", "placeTheoryAmount": 2},
+            {"examType": "Practice", "practiceDateTime": "2026-08-21T09:00:00", "placePracticeAmount": 1},
+            {"examType": "Theoretical", "theoryDateTime": "2026-08-20T08:00:00", "placeTheoryAmount": 3}
+        ]},
+        {"wordId": 999, "wordName": "Padding", "examCollectionForDay": [
+            {"examType": "Theoretical", "theoryDateTime": "2026-08-21T10:00:00", "placeTheoryAmount": 9}
+        ]}]
+        """
+        let slots = try Search.parse(Data(body.utf8), config: cfg, lower: LocalDay(year: 2026, month: 8, day: 20))
+        XCTAssertEqual(slots.map(\.dateTime.iso), ["2026-08-20T08:00", "2026-08-21T10:00"])
+        XCTAssertEqual(slots[1].examId, "77")
+        XCTAssertEqual(slots[1].places, 2)
+    }
+
+    func testParsesOneCenter() throws {
+        let body = """
+        {"examCollectionForDay": [{"examCollections": [
+            {"examType": "Theoretical", "theoryDateTime": "2026-08-25T12:30:00", "placeTheoryAmount": 4, "organizationName": "WORD Kraków"}
+        ]}]}
+        """
+        let slots = try Search.parse(Data(body.utf8), config: config, lower: LocalDay(year: 2026, month: 8, day: 20))
+        XCTAssertEqual(slots.count, 1)
+        XCTAssertEqual(slots[0].wordName, "WORD Kraków")
+        XCTAssertTrue(slots[0].isBetter(than: LocalDay(year: 2026, month: 9, day: 1)))
+        XCTAssertFalse(slots[0].isBetter(than: LocalDay(year: 2026, month: 8, day: 25)))
+        let round = try JSONDecoder().decode([Slot].self, from: JSONEncoder().encode(slots))
+        XCTAssertEqual(round, slots)
+    }
+
+    func testQuota() {
+        let now: TimeInterval = 100_000
+        let times = (0..<10).map { now - 3000 + Double($0) * 10 }
+        XCTAssertEqual(SearchQuota.localResumeAt(times, now: now), times[0] + 3605)
+        XCTAssertNil(SearchQuota.localResumeAt(Array(times.dropFirst()), now: now))
+        let h = ["Retry-After": "120", "x-ratelimit-reset": "\(Int(now) + 60)"]
+        XCTAssertEqual(SearchQuota.resumeAfter429(header: { h[$0] }, times: [], now: now), now + 125)
+        XCTAssertEqual(SearchQuota.resumeAfter429(header: { _ in nil }, times: [], now: now), now + 3605)
+    }
+
+    func testUrlsAndQuoting() {
+        XCTAssertTrue(AuthUrls.isPzOrigin("https://pz.gov.pl/dt/login"))
+        XCTAssertFalse(AuthUrls.isPzOrigin("https://evilpz.gov.pl/"))
+        XCTAssertFalse(AuthUrls.isPzOrigin("http://pz.gov.pl/"))
+        XCTAssertTrue(AuthUrls.isNoProfileAlert("https://pz.gov.pl/ui/au/alert?case=pzip-wk-login-no-profile"))
+        XCTAssertEqual(jsString("a\"b<"), "\"a\\\"b\\u003c\"")
+    }
+
+    func testPkkProfiles() {
+        let json = #"[{"pkkNumber":"123","categoryName":"B","pesel":"x"},{"pkkNumber":""}]"#
+        XCTAssertEqual(StaticData.pkkProfiles(Data(json.utf8)), [PkkProfile(pkkNumber: "123", categoryName: "B")])
+    }
+
+    @MainActor
+    func testProfilZaufanyFlowWaitsForUserCode() async throws {
+        var clock: TimeInterval = 1_000
+        let site = FakeSite()
+        var codeRequested = false
+        let login = ProfilZaufanyLogin(
+            browser: site, username: "user", password: "p\"ss",
+            onCodeNeeded: {
+                codeRequested = true
+                site.userTypesCode()
+            },
+            now: { clock }, sleep: { clock += $0 }
+        )
+        let cookies = try await login.authenticate()
+        XCTAssertTrue(codeRequested)
+        XCTAssertEqual(cookies["__Secure-PUDOJT"], "new")
+        XCTAssertEqual(site.typed["\"password\""], "\"p\\\"ss\"")
+        XCTAssertEqual(login.state, .success)
+    }
+
+    @MainActor
+    func testProfilZaufanyTimesOutWithoutCode() async {
+        var clock: TimeInterval = 0
+        let site = FakeSite()
+        let login = ProfilZaufanyLogin(browser: site, username: "u", password: "p", now: { clock }, sleep: { clock += $0 })
+        do {
+            _ = try await login.authenticate()
+            XCTFail("expected failure")
+        } catch let e as AuthFailure {
+            XCTAssertEqual(e.reason, "sms_timeout")
+            XCTAssertEqual(e.state, .waitForUserCode)
+        } catch {
+            XCTFail("\(error)")
+        }
+    }
+}
+
+/// A scripted site that walks through the Profil Zaufany flow.
+@MainActor
+final class FakeSite: AuthBrowser {
+    var url = "about:blank"
+    var step = 0
+    var cookies = ["__Secure-PUDOJT": "old", "__Secure-PUDOJTMD": "m", "__Host-Http-PUDO-DeviceId": "d"]
+    var typed: [String: String] = [:]
+    var isClosed = false
+
+    func currentURL() async -> String? { url }
+    func navigate(_ url: URL) async { self.url = url.absoluteString }
+    func sessionCookies() async -> [String: String] { cookies }
+
+    func userTypesCode() {
+        url = "https://info-kierowca.pl/cases"
+        cookies["__Secure-PUDOJT"] = "new"
+    }
+
+    func call(_ function: String, _ args: [String]) async -> String? {
+        switch function {
+        case PzScripts.selectIdentityProvider: url = "https://login.gov.pl/"; return "clicked"
+        case PzScripts.formStatus: return step >= 1 ? "ready" : nil
+        case PzScripts.clickLabel: step = 1; url = "https://pz.gov.pl/dt/login"; return "clicked"
+        case PzScripts.setCredential: typed[args[0]] = args[1]; return "ready"
+        case PzScripts.submitCredentials: step = 2; return "submitted"
+        case PzScripts.challengeStatus: return step >= 2 ? "sms" : nil
+        default: return nil
+        }
+    }
+}
