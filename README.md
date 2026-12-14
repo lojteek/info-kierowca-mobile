@@ -91,7 +91,7 @@ aplikacji w ustawieniach baterii producenta.
 - Wersja APK wyciąga z SMS-ów tylko 8-cyfrowy kod Profilu Zaufanego i trzyma go wyłącznie w pamięci.
 - Numer PKK i ciasteczka sesji trafiają wyłącznie do info-kierowca.pl.
 - Konto PrawkoRadar (adres e-mail lub konto Google/Apple) obsługuje Firebase Authentication,
-  a zakupy — RevenueCat (identyfikator konta i historia zakupów). Aplikacja nie ma analityki.
+  a zakupy — RevenueCat (identyfikator konta i historia zakupów). Jeśli włączone są konta, statystyki użycia trafiają do Firestore (opis niżej).
 - Konto można usunąć w aplikacji: **Profil → Usuń konto** (wymóg App Store i Google Play).
 
 > Aplikacja korzysta z nieudokumentowanego API info-kierowca.pl, które może się w każdej chwili
@@ -199,6 +199,24 @@ danych nie przejdzie), a `lastSeen` musi być zbliżony do czasu serwera, więc 
 danymi z przeszłości ani „zaklepać” na przyszłość. Android dołącza `firebase-firestore` z tego samego
 BoM; iOS — produkt `FirebaseFirestore` z pakietu Firebase (w `ios/project.yml`).
 
+### Prywatność przy zmianie konta
+
+Wylogowanie zatrzymuje radar i usuwa z telefonu ustawienia, PKK, historię, zapisane dane logowania,
+sesję WWW, powiadomienia i stan widżetu. Po zalogowaniu trzeba ponownie skonfigurować radar.
+Przy aktualizacji zalogowane konto zachowuje dotychczasowe ustawienia.
+
+Przed wydaniem w projekcie Firebase wdroż funkcję reagującą na usunięcie użytkownika z Firebase
+Authentication. Jest to wyzwalacz 1. generacji. Wymaga projektu z obsługą Cloud Functions.
+Po wykonaniu usuwa profil w `stats_users` i zdarzenia w `stats_events` dla tego UID.
+Nie modyfikuje zapisów rozliczeniowych `stats_sales` ani wspólnych obserwacji.
+Sprawdź na kontach testowych, czy zdarzenia usuniętego konta znikają i czy dane drugiego konta pozostają.
+
+```sh
+npm ci --prefix functions
+npm test --prefix functions
+firebase deploy --only functions:deleteAccountAnalytics
+```
+
 ### Panel właściciela (statystyki)
 
 Aplikacja zapisuje do Firestore niewielki profil użytkownika (`stats_users`) i dziennik zdarzeń
@@ -298,7 +316,7 @@ Uwagi do weryfikacji w App Review:
   odrzuceniem z wytycznej 2.1.
 - Przygotuj stronę z polityką prywatności (wymagana w App Store Connect): dane logowania w pęku
   kluczy na urządzeniu, sesja i numer PKK wysyłane wyłącznie do info-kierowca.pl, konto w Firebase,
-  zakupy w RevenueCat, brak analityki, usuwanie konta w aplikacji.
+  zakupy w RevenueCat, statystyki użycia w Firestore, usuwanie konta w aplikacji.
 - W sekcji *App Privacy* zaznacz: *Contact Info → Email Address*, *Identifiers → User ID*,
   *Purchases → Purchase History* — powiązane z użytkownikiem, cel „App Functionality”, bez śledzenia.
 - W *App Review Information* podaj testowe konto PrawkoRadar (e-mail i hasło) z wykupionym dostępem

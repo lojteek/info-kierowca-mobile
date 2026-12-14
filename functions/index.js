@@ -21,3 +21,12 @@ exports.revenueCatSales = onRequest(
     res.sendStatus(204);
   },
 );
+
+// Firebase Authentication user deletion is a first-generation trigger.
+const functions = require("firebase-functions/v1");
+const { eraseAnalytics } = require("./accountCleanup");
+exports.deleteAccountAnalytics = functions
+  .region("europe-west1")
+  .runWith({ failurePolicy: true })
+  .auth.user()
+  .onDelete((user) => eraseAnalytics(getFirestore(), user.uid));

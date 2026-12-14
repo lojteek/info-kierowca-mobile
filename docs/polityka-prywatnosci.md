@@ -141,10 +141,8 @@ numer PKK nie są przekazywane żadnemu z tych podmiotów.
 
 ## 8. Okres przechowywania
 
-- Dane na urządzeniu — do czasu ich usunięcia przez Ciebie lub odinstalowania
-  aplikacji (funkcja „Wyloguj” i „Konfiguracja od nowa” usuwa dane logowania i
-  ustawienia).
-- Konto PrawkoRadar — do czasu usunięcia konta na Twoją prośbę.
+- Przy wylogowaniu lub usunięciu konta usuwamy z telefonu ustawienia, PKK, historię, zapisane dane logowania i sesję WWW.
+- Po usunięciu konta usuwamy jego profil i zdarzenia statystyczne z Firestore. Historia rozliczeń jest przechowywana oddzielnie.
 - Wpisy we wspólnej puli — usuwane automatycznie, gdy termin staje się
   nieaktualny lub nie jest odświeżany.
 
