@@ -32,6 +32,8 @@ class MonitorService : Service() {
     private val checking = AtomicBoolean(false)
     private lateinit var store: Store
     private var poolListener: ListenerRegistration? = null
+    private val ownerEpoch = Account.epoch
+    private var poolVersion = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -42,13 +44,18 @@ class MonitorService : Service() {
     }
 
     override fun onDestroy() {
-        instance = null
+        if (instance === this) instance = null
         stopPool()
         executor.shutdownNow()
         super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (ownerEpoch != Account.epoch || Account.needsSignIn() ||
+            ((intent == null || intent.action == ACTION_CHECK_NOW) && !store.monitoringEnabled)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         goForeground(statusText())
         when (intent?.action) {
             ACTION_STOP -> {
@@ -103,7 +110,7 @@ class MonitorService : Service() {
 
     /** Runs one cycle unless one is already running. Safe to call from the UI thread. */
     fun checkNow() {
-        if (!checking.compareAndSet(false, true)) return
+        if (ownerEpoch != Account.epoch || !store.monitoringEnabled || !checking.compareAndSet(false, true)) return
         val wake = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ikmobile:check")
             .apply { acquire(3 * 60_000L) }
@@ -111,12 +118,14 @@ class MonitorService : Service() {
             try {
                 cycle()
             } catch (e: Exception) {
-                store.log("Błąd: ${e.javaClass.simpleName}: ${e.message}")
+                if (ownerEpoch == Account.epoch) store.log("Błąd: ${e.javaClass.simpleName}: ${e.message}")
             } finally {
                 checking.set(false)
                 main.post {
-                    scheduleNext()
-                    updateNotification()
+                    if (ownerEpoch == Account.epoch && store.monitoringEnabled) {
+                        scheduleNext()
+                        updateNotification()
+                    }
                 }
                 if (wake.isHeld) wake.release()
             }
@@ -127,7 +136,9 @@ class MonitorService : Service() {
         // Paid access ended: check the store once more (maybe bought on another phone), then stop.
         if (!Billing.hasAccess(this)) {
             main.post {
+                if (ownerEpoch != Account.epoch) return@post
                 Billing.refresh {
+                    if (ownerEpoch != Account.epoch) return@refresh
                     if (Billing.hasAccess(this)) {
                         checkNow()
                     } else {
@@ -142,9 +153,10 @@ class MonitorService : Service() {
         // With Profil Zaufany, log in again shortly before the ~1 h session ceiling.
         val expiry = Session.estimatedExpiry(store)
         if (expiry > 0 && System.currentTimeMillis() > expiry - Api.PROACTIVE_RELOGIN_LEAD_SECONDS * 1000) {
-            main.post { Relogin.maybeStart(this, "sesja zaraz wygaśnie") { ok -> if (ok) checkNow() } }
+            main.post { if (ownerEpoch == Account.epoch && store.monitoringEnabled) Relogin.maybeStart(this, "sesja zaraz wygaśnie") { ok -> if (ok) checkNow() } }
         }
 
+        if (ownerEpoch != Account.epoch || !store.monitoringEnabled) return
         when (Checker(this).run()) {
             Outcome.NO_SESSION, Outcome.AUTH_EXPIRED -> main.post { onSessionLost() }
             else -> {}
@@ -152,6 +164,7 @@ class MonitorService : Service() {
     }
 
     private fun onSessionLost() {
+        if (ownerEpoch != Account.epoch || !store.monitoringEnabled) return
         val started = Relogin.maybeStart(this, "sesja wygasła") { ok ->
             if (ok) checkNow()
             else if (store.monitoringEnabled && !store.authNotified && Notifications.canPost(this)) {
@@ -172,14 +185,34 @@ class MonitorService : Service() {
         }
     }
 
+    fun settingsChanged() {
+        main.post {
+            if (ownerEpoch == Account.epoch && store.monitoringEnabled && instance === this) {
+                startPool()
+                updateNotification()
+            }
+        }
+    }
+
     /** Starts (or restarts) the shared-pool listener for the current settings. */
     private fun startPool() {
         stopPool()
         val config = store.config ?: return
-        poolListener = Pool.listen(config) { slots -> main.post { onPoolSlots(slots) } }
+        if (config.problems().isNotEmpty()) return
+        val version = poolVersion
+        val revision = store.revision
+        poolListener = Pool.listen(config) { slots ->
+            main.post {
+                if (version == poolVersion && ownerEpoch == Account.epoch && revision == store.revision &&
+                    Billing.hasAccess(this) && store.outcome !in setOf("AUTH_EXPIRED", "NO_SESSION")) {
+                    onPoolSlots(slots)
+                }
+            }
+        }
     }
 
     private fun stopPool() {
+        poolVersion++
         poolListener?.remove()
         poolListener = null
     }
@@ -193,7 +226,7 @@ class MonitorService : Service() {
         val alreadyNotified = store.poolNotified.split(',').filter { it.isNotBlank() }.toMutableList()
         val fresh = better.filter { it.signature !in alreadyNotified && it.signature != store.lastNotifiedSignature }
         if (fresh.isEmpty()) return
-        Notifications.poolSlot(this, fresh.first(), better)
+        if (!Notifications.poolSlot(this, fresh.first(), better)) return
         Stats.poolHit(fresh.size)
         alreadyNotified += fresh.map { it.signature }
         store.poolNotified = alreadyNotified.takeLast(80).joinToString(",")
@@ -223,6 +256,15 @@ class MonitorService : Service() {
 
         fun start(context: Context, action: String = ACTION_START) {
             context.startForegroundService(Intent(context, MonitorService::class.java).setAction(action))
+        }
+
+        fun reset(context: Context) {
+            cancelAlarm(context)
+            instance?.let { service ->
+                service.stopPool()
+                service.stopForeground(STOP_FOREGROUND_REMOVE)
+                service.stopSelf()
+            }
         }
 
         fun stop(context: Context) {

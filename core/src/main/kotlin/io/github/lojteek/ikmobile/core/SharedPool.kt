@@ -39,6 +39,7 @@ object SharedPool {
         val lower = searchStartDate(config.searchStartDate, today)
         return pooled.asSequence()
             .filter { it.category == config.category }
+            .filter { (it.slot.places ?: 1) > 0 }
             .filter { it.slot.wordId in config.organizationIds }
             .filter { it.slot.examType in config.examTypes }
             .filter { nowMillis - it.lastSeenMillis in 0..freshnessMillis }
@@ -46,6 +47,7 @@ object SharedPool {
             .filter { !it.dateTime.toLocalDate().isBefore(lower) }
             .filter { it.dateTime.hour >= config.earliestHour && it.dateTime.hour < config.latestHour }
             .distinctBy { it.signature }
+            .sortedBy { it.dateTime }
             .toList()
     }
 

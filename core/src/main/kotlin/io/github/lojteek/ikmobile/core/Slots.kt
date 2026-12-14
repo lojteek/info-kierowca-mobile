@@ -164,6 +164,7 @@ object Search {
         val dt = parseApiDateTime(if (exam.isNull(type.dateTimeField)) null else exam.optString(type.dateTimeField)) ?: return null
         if (!accept(config, lower, dt)) return null
         val places = if (exam.has(type.placesField) && !exam.isNull(type.placesField)) exam.optInt(type.placesField) else null
+        if (places != null && places <= 0) return null
         val id = if (exam.has(type.idField) && !exam.isNull(type.idField)) exam.opt(type.idField)?.toString() else null
         return Slot(wordId, wordName, type, dt, places, id)
     }

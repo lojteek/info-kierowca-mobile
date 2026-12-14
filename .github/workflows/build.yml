@@ -23,8 +23,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Test core logic
-        run: ./gradlew :core:test --console=plain
+      - name: Test core, Play app and Android compatibility
+        run: ./gradlew :core:test :app:testPlayDebugUnitTest :app:lintPlayDebug --console=plain
 
       - name: Prepare signing key
         env:

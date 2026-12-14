@@ -1,6 +1,7 @@
 package io.github.lojteek.ikmobile
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
@@ -15,7 +16,7 @@ import io.github.lojteek.ikmobile.core.ExamType
 import io.github.lojteek.ikmobile.core.StaticData
 
 /** First run: connect info-kierowca.pl, then what and where to watch. */
-class OnboardingActivity : Activity() {
+class OnboardingActivity : ComponentActivity() {
     private lateinit var store: Store
     private lateinit var pal: Palette
     private lateinit var content: LinearLayout
@@ -26,7 +27,7 @@ class OnboardingActivity : Activity() {
     private var profileFetched = false
     private val centers = mutableListOf<Int>()
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         if (requestCode == Nearby.REQUEST) nearby.resume()
         else super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
@@ -40,6 +41,11 @@ class OnboardingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (step > 0) go(step - 1) else finish()
+            }
+        })
         store = Store(this)
         pal = Ui.palette(this)
         Ui.styleWindow(this)
@@ -86,11 +92,6 @@ class OnboardingActivity : Activity() {
                 }
             }
         }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (step > 0) go(step - 1) else super.onBackPressed()
     }
 
     private fun dp(v: Int) = Ui.dp(this, v)

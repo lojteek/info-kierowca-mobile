@@ -89,8 +89,25 @@ object Notifications {
             .build()
     }
 
-    fun slotFound(context: Context, best: Slot, all: List<Slot>) {
-        if (!canPost(context)) return
+    fun cancelSlots(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancel(ID_SLOT)
+        manager.cancel(ID_POOL)
+    }
+
+    private fun postSlot(context: Context, id: Int, notification: Notification): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (!canPost(context) || manager.getNotificationChannel(CHANNEL_SLOTS)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+        return try {
+            manager.notify(id, notification)
+            true
+        } catch (_: SecurityException) {
+            false // Permission was revoked between the check and notify().
+        }
+    }
+
+    fun slotFound(context: Context, best: Slot, all: List<Slot>): Boolean {
+        if ((best.places ?: 1) <= 0 || !canPost(context)) return false
         val open = activity(context, 103, WebActivity.browse(context, Api.RESERVATION_URL))
         val advance = best.gain(Store(context).config?.currentSlotDate)?.let {
             if (it == 1) "1 dzień wcześniej" else "$it dni wcześniej"
@@ -106,21 +123,22 @@ object Notifications {
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Pokaż w aplikacji", openApp(context)).build())
             .build()
-        context.getSystemService(NotificationManager::class.java).notify(ID_SLOT, n)
+        if (!postSlot(context, ID_SLOT, n)) return false
         val store = Store(context)
         val start = store.awaitingAlertSince
         if (!Demo.active && store.monitoringEnabled && start > 0) {
             store.awaitingAlertSince = 0L
             Stats.event("first_alert", best, waitSeconds = (System.currentTimeMillis() - start) / 1000)
         }
+        return true
     }
 
     /**
      * A slot reported by another user through the shared pool. It has NOT been
      * verified on this device's own account, so the text says so.
      */
-    fun poolSlot(context: Context, best: Slot, all: List<Slot>) {
-        if (!canPost(context)) return
+    fun poolSlot(context: Context, best: Slot, all: List<Slot>): Boolean {
+        if ((best.places ?: 1) <= 0 || !canPost(context)) return false
         val open = activity(context, 106, WebActivity.browse(context, Api.RESERVATION_URL))
         val advance = best.gain(Store(context).config?.currentSlotDate)?.let {
             if (it == 1) "1 dzień wcześniej" else "$it dni wcześniej"
@@ -136,7 +154,7 @@ object Notifications {
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Pokaż w aplikacji", openApp(context)).build())
             .build()
-        context.getSystemService(NotificationManager::class.java).notify(ID_POOL, n)
+        return postSlot(context, ID_POOL, n)
     }
 
     fun auth(context: Context, title: String, text: String) {

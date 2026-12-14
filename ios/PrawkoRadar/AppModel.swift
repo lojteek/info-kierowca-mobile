@@ -636,7 +636,7 @@ final class AppModel: ObservableObject {
             Notifier.cancel(Notifier.slotId, Notifier.poolId)
             return finish(.noSlot, slots.isEmpty ? "" : "\(slots.count) pasujących, ale nie wcześniej niż obecny termin")
         }
-        state.caught = CaughtSlot.record(state.caught ?? [], found: better, now: Date())
+        state.caught = CaughtSlot.record(state.caught ?? [], found: detected, now: Date())
         Stats.caught(detected, current: config.currentSlotDate)
         if best.signature != state.lastNotifiedSignature && authorized {
             let sent = await Notifier.slotFound(best: best, all: better, current: config.currentSlotDate)

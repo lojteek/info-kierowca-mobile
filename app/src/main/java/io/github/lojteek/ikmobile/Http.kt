@@ -33,6 +33,8 @@ object Http {
         }.also { userAgent = it }
 
     fun request(context: Context, url: String, method: String = "GET", jsonBody: String? = null): HttpResult {
+        val epoch = Account.epoch
+        val session = Session.generation
         val cookies = CookieManager.getInstance()
         val conn = try {
             URL(url).openConnection() as HttpURLConnection
@@ -61,7 +63,8 @@ object Http {
             val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
             val headers = conn.headerFields.filterKeys { it != null }
             // Only ever accept cookies from info-kierowca.pl itself.
-            if (Api.isOwnHost(conn.url.host)) {
+            synchronized(Store.lock) {
+                if (Account.epoch != epoch || Session.generation != session || !Api.isOwnHost(conn.url.host)) return HttpResult(null, "", emptyMap())
                 headers.entries.filter { it.key.equals("Set-Cookie", ignoreCase = true) }
                     .flatMap { it.value }
                     .forEach { cookies.setCookie(Api.BASE, it) }
@@ -77,6 +80,9 @@ object Http {
 }
 
 object Session {
+    @Volatile var generation = 0L
+        private set
+
     fun cookies(): Map<String, String> {
         val raw = CookieManager.getInstance().getCookie(Api.BASE) ?: return emptyMap()
         return raw.split(';').mapNotNull { part ->
@@ -98,7 +104,8 @@ object Session {
         if (store.sessionCapturedAt == 0L) 0L else store.sessionCapturedAt + Api.SESSION_LIFETIME_SECONDS * 1000
 
     /** Logs out locally: forgets info-kierowca.pl cookies (keeps other sites' cookies). */
-    fun clear() {
+    fun clear() = synchronized(Store.lock) {
+        generation++
         val cm = CookieManager.getInstance()
         for (name in cookies().keys) {
             cm.setCookie(Api.BASE, "$name=; Max-Age=0; Path=/; Secure")

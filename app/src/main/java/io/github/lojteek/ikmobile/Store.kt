@@ -27,6 +27,17 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Settings and status, kept in private SharedPreferences. */
 class Store(context: Context) {
+    private val app = context.applicationContext
+    private val demo = Demo.active
+    val revision: Long get() = prefs.getLong("revision", 0)
+    val confirmed: Boolean get() = outcome == Outcome.SLOT_FOUND.name || outcome == Outcome.NO_SLOT.name
+    var lastSuccessAt by long("last_success_at", 0L)
+    // Keep every result of the previous successful poll, independently of the 20-row history.
+    var previousMatches: Set<String>
+        get() = prefs.getStringSet("previous_matches", null)
+            ?: caught.mapTo(mutableSetOf()) { it.slot.signature }
+        set(value) = prefs.edit().putStringSet("previous_matches", value).apply()
+
     val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(if (Demo.active) Demo.FILE else FILE, Context.MODE_PRIVATE)
 
@@ -68,19 +79,38 @@ class Store(context: Context) {
     /** Selected bottom tab. */
     var tab by string("tab", "monitoring")
 
-    /** Changes the search settings; a new setup forgets the last notified slot. */
     fun editConfig(change: (MonitorConfig) -> MonitorConfig) {
-        config = change(config ?: emptyConfig())
-        lastNotifiedSignature = ""
-        rateLimitNotified = 0L
-        poolNotified = ""
+        synchronized(lock) {
+            val current = config
+            val updated = change(current ?: emptyConfig())
+            if (updated == current) return
+            val changes = prefs.edit().putString("config", encodeConfig(updated))
+                .remove("last_notified_signature").remove("pool_notified")
+                .remove("rate_limit_notified").remove("last_success_at").remove("last_check_at")
+            if (current == null || current.category != updated.category || current.profileNumber != updated.profileNumber) {
+                changes.putStringSet("previous_matches", emptySet())
+                changes.remove("caught")
+            }
+            invalidate(changes)
+        }
+        if (!demo) MonitorService.instance?.settingsChanged()
+    }
+
+    private fun invalidate(changes: SharedPreferences.Editor) {
+        changes.putLong("revision", revision + 1).remove("hits").remove("outcome").remove("message").apply()
+        if (!demo) Notifications.cancelSlots(app)
+    }
+
+    fun forgetSession() = synchronized(lock) {
+        invalidate(prefs.edit().remove("session_captured_at"))
+        outcome = Outcome.NO_SESSION.name
+        if (!demo) MonitorService.instance?.settingsChanged()
     }
 
     var hits: List<Slot>
-        get() = Slot.listFromJson(hitsJson)
+        get() = if (confirmed) Slot.listFromJson(hitsJson).filter { (it.places ?: 1) > 0 } else emptyList()
         set(value) { hitsJson = Slot.listToJson(value) }
 
-    /** Earlier-than-booked slots seen recently, newest first (also those taken since). */
     var caught: List<CaughtSlot>
         get() = CaughtSlot.listFromJson(prefs.getString("caught", ""))
         set(value) = prefs.edit().putString("caught", CaughtSlot.listToJson(value)).apply()
@@ -129,6 +159,9 @@ class Store(context: Context) {
     }
 
     companion object {
+        // Serialize publication with filter changes and account teardown, never network I/O.
+        val lock = Any()
+
         /** Starting point for a new setup: category B, practical exam. */
         fun emptyConfig() = MonitorConfig(
             organizationIds = emptyList(),

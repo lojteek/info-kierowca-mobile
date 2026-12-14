@@ -1,7 +1,8 @@
 package io.github.lojteek.ikmobile
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -32,7 +33,7 @@ import kotlin.concurrent.thread
  * or automatically with stored Profil Zaufany credentials) and to open the
  * reservation page already logged in.
  */
-class WebActivity : Activity() {
+class WebActivity : ComponentActivity() {
     private lateinit var store: Store
     private lateinit var webView: WebView
     private lateinit var status: TextView
@@ -59,6 +60,11 @@ class WebActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) webView.goBack() else finish()
+            }
+        })
         store = Store(this)
         loginMode = intent.getStringExtra(EXTRA_MODE) == MODE_LOGIN
         title = if (loginMode) "Logowanie do info-kierowca.pl" else "info-kierowca.pl"
@@ -172,11 +178,6 @@ class WebActivity : Activity() {
         super.onDestroy()
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (webView.canGoBack()) webView.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
-    }
-
     private fun startAutoLogin() {
         if (autoBrowser != null) return
         val creds = Credentials.load(this) ?: run {
@@ -214,13 +215,14 @@ class WebActivity : Activity() {
 
     /** Cookies look fresh: confirm with the API, then finish. */
     private fun verifyLogin() {
+        val epoch = Account.epoch
         status.text = "Sprawdzam sesję…"
         val app = applicationContext
         thread {
             val ok = Http.request(app, Api.REFRESH_URL).status in listOf(200, 204)
             val profiles = if (ok) ConfigUi.loadProfiles(app).first else emptyList()
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (isFinishing || isDestroyed || epoch != Account.epoch) return@runOnUiThread
                 if (!ok) {
                     startToken = Session.accessToken()
                     status.text = "Sesja jeszcze nieaktywna, czekam…"

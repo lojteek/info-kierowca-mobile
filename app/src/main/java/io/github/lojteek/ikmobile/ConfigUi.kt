@@ -319,10 +319,11 @@ object ConfigUi {
         }
         if (Demo.active) return done(PkkProfile("00000000000000000000", "B"))
         val app = activity.applicationContext
+        val epoch = Account.epoch
         thread {
             val (profiles, problem) = loadProfiles(app)
             activity.runOnUiThread {
-                if (activity.isFinishing) return@runOnUiThread
+                if (activity.isFinishing || activity.isDestroyed || Account.epoch != epoch) return@runOnUiThread
                 when {
                     profiles.isEmpty() -> {
                         if (!quiet) Toast.makeText(activity, "Nie udało się pobrać numeru PKK ($problem). Wpisz go ręcznie.", Toast.LENGTH_LONG).show()

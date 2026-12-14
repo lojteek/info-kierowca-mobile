@@ -4,7 +4,8 @@ import io.github.lojteek.ikmobile.core.gain
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.SharedPreferences
@@ -37,7 +38,7 @@ import java.time.LocalDate
 import kotlin.concurrent.thread
 
 /** The app after sign-in and setup: four tabs at the bottom. */
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private lateinit var store: Store
     private lateinit var scroll: ScrollView
     private lateinit var content: LinearLayout
@@ -73,6 +74,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, subPageBack)
         if (intent.getBooleanExtra(EXTRA_DEMO, false) && MonitorService.instance == null) Demo.enable(this)
         val screen = intent.getStringExtra(EXTRA_SCREEN)
         when (screen) {
@@ -153,7 +155,8 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == Nearby.REQUEST) return nearby.resume()
         render()
     }
@@ -465,32 +468,22 @@ class MainActivity : Activity() {
         )
     }
 
-    private var backCallback: Any? = null
+    private val subPageBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = closeSub()
+    }
 
     private fun openSub(name: String) {
         subPage = name
+        subPageBack.isEnabled = true
         render()
         scroll.scrollTo(0, 0)
-        if (Build.VERSION.SDK_INT >= 33 && backCallback == null) {
-            val cb = android.window.OnBackInvokedCallback { closeSub() }
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
-            backCallback = cb
-        }
     }
 
     private fun closeSub() {
         subPage = null
-        if (Build.VERSION.SDK_INT >= 33) {
-            (backCallback as? android.window.OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
-            backCallback = null
-        }
+        subPageBack.isEnabled = false
         render()
         scroll.scrollTo(0, 0)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (subPage != null) closeSub() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     private fun clock(slot: Slot) = "%02d:%02d".format(slot.dateTime.hour, slot.dateTime.minute)
@@ -673,8 +666,12 @@ class MainActivity : Activity() {
     private fun renderCheckedLine() {
         val hits = store.hits
         val centers = hits.map { it.wordId }.distinct().size
-        val found = if (hits.isEmpty()) "Brak wolnych terminów" else "${plural(hits.size, "termin", "terminy", "terminów")} w ${if (centers == 1) "1 ośrodku" else "$centers ośrodkach"}"
-        val checked = if (store.lastCheckAt > 0) {
+        val found = if (!store.confirmed) {
+            Outcome.entries.find { it.name == store.outcome }?.label ?: "Czekam na sprawdzenie"
+        } else if (hits.isEmpty()) "Brak wolnych terminów" else "${plural(hits.size, "termin", "terminy", "terminów")} w ${if (centers == 1) "1 ośrodku" else "$centers ośrodkach"}"
+        val checked = if (!store.confirmed) {
+            if (store.lastSuccessAt > 0) " · ostatni sukces: " + Ui.dateTime(store.lastSuccessAt) else ""
+        } else if (store.lastCheckAt > 0) {
             val m = (System.currentTimeMillis() - store.lastCheckAt) / 60_000
             " · sprawdzono " + when {
                 m < 1 -> "przed chwilą"
@@ -683,7 +680,7 @@ class MainActivity : Activity() {
             }
         } else ""
         val row = Ui.row(this).apply { setPadding(dp(4), 0, dp(4), dp(12)) }
-        row.addView(View(this).apply { background = Ui.rounded(if (store.monitoringEnabled) Palette.GREEN else Palette.SLATE_LIGHT, dp(4).toFloat()) },
+        row.addView(View(this).apply { background = Ui.rounded(if (store.monitoringEnabled && store.confirmed) Palette.GREEN else Palette.SLATE_LIGHT, dp(4).toFloat()) },
             LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) })
         row.addView(Ui.text(this, found + checked, 14f, color = pal.secondary).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         content.addFull(row)
@@ -692,10 +689,16 @@ class MainActivity : Activity() {
     private fun renderNoBest() {
         val card = heroCard()
         card.addFull(heroLabel(null))
-        card.addFull(bigText(if (store.monitoringEnabled) "Jeszcze nic" else "Radar stoi", 32f))
+        val waiting = !store.confirmed
+        card.addFull(bigText(when {
+            !store.monitoringEnabled -> "Radar stoi"
+            waiting -> "Brak aktualnych danych"
+            else -> "Jeszcze nic"
+        }, 29f))
         val current = store.config?.currentSlotDate
         val detail = when {
             !store.monitoringEnabled -> "Włącz radar, a dam znać o wcześniejszym terminie."
+            waiting -> "Ostatnia próba nie potwierdziła dostępności. Sprawdź stan radaru."
             current != null -> "Szukam terminu przed ${Ui.date(current)}. Gdy go złapię, dostaniesz powiadomienie."
             else -> "Gdy złapię pasujący termin, dostaniesz powiadomienie."
         }
@@ -908,11 +911,9 @@ class MainActivity : Activity() {
     private fun confirmSignOut() {
         AlertDialog.Builder(this)
             .setTitle("Wylogować się?")
-            .setMessage("Radar zostanie zatrzymany. Twój dostęp zostaje na koncie — wrócisz do niego po zalogowaniu.")
+            .setMessage("Zatrzymamy radar i usuniemy z telefonu sesję, zapisany login, PKK, ustawienia i historię. Twój dostęp pozostanie na koncie.")
             .setPositiveButton("Wyloguj") { _, _ ->
-                if (store.monitoringEnabled) MonitorService.stop(this)
-                Account.signOut(this)
-                openAuth()
+                Account.signOut(this) { openAuth() }
             }
             .setNegativeButton("Anuluj", null)
             .show()
@@ -923,13 +924,10 @@ class MainActivity : Activity() {
             .setTitle("Usunąć konto?")
             .setMessage("Konto PrawkoRadar zostanie usunięte na zawsze, a niewykorzystany dostęp przepadnie. Usuniemy też dane z tego telefonu (ustawienia, login Profilu Zaufanego).")
             .setPositiveButton("Usuń konto") { _, _ ->
-                if (store.monitoringEnabled) MonitorService.stop(this)
                 Account.delete(this) { error ->
                     if (error != null) {
                         Toast.makeText(this, error, Toast.LENGTH_LONG).show()
                     } else {
-                        Credentials.clear(this)
-                        store.prefs.edit().clear().apply()
                         Toast.makeText(this, "Konto usunięte", Toast.LENGTH_LONG).show()
                         openAuth()
                     }
@@ -1047,8 +1045,10 @@ class MainActivity : Activity() {
         if (connected) {
             card.addFull(Ui.divider(this, 58))
             card.addFull(actionRow(R.drawable.ic_logout, Palette.SLATE, "Rozłącz", "Usuwa sesję z telefonu", null) {
-                Session.clear()
-                store.sessionCapturedAt = 0
+                synchronized(Store.lock) {
+                    Session.clear()
+                    store.forgetSession()
+                }
                 store.log("Sesja usunięta")
                 render()
             })

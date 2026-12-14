@@ -67,9 +67,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    lint {
-        abortOnError = false
-    }
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 kotlin {
@@ -78,6 +76,9 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation("androidx.activity:activity:1.10.1")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
 
     // Accounts: e-mail, Google and Apple sign-in.
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))

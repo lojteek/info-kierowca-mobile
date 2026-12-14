@@ -26,6 +26,9 @@ object OtpInbox : OtpSource {
     private val codes = mutableListOf<ReceivedCode>()
 
     @Synchronized
+    fun clear() = codes.clear()
+
+    @Synchronized
     fun add(code: String, at: Long = System.currentTimeMillis()) {
         codes.add(ReceivedCode(code, at))
         codes.removeAll { at - it.receivedAtMillis > 10 * 60_000 }
@@ -108,6 +111,13 @@ object Relogin {
     @Volatile var running = false
         private set
 
+    private var cancelActive: (() -> Unit)? = null
+
+    fun cancel() {
+        cancelActive?.invoke()
+        cancelActive = null
+    }
+
     /** Starts a background login if allowed now. [onDone] runs on the UI thread. */
     fun maybeStart(context: Context, why: String, onDone: (Boolean) -> Unit = {}): Boolean {
         val app = context.applicationContext
@@ -121,6 +131,7 @@ object Relogin {
             if (Credentials.has(app)) store.log("Nie można odczytać zapisanych danych PZ — zapisz je ponownie")
             return false
         }
+        val epoch = Account.epoch
         running = true
         store.log("Automatyczne logowanie (Profil Zaufany): $why")
         val wake = app.getSystemService(PowerManager::class.java)
@@ -128,6 +139,11 @@ object Relogin {
             .apply { acquire(5 * 60_000L) }
 
         main.post {
+            if (epoch != Account.epoch) {
+                running = false
+                if (wake.isHeld) wake.release()
+                return@post
+            }
             val webView = WebView(app)
             webView.configureForInfoKierowca()
             webView.webViewClient = WebViewClient()
@@ -139,28 +155,40 @@ object Relogin {
             webView.layout(0, 0, 1080, 2200)
             webView.resumeTimers()
             val browser = WebViewAuthBrowser(webView)
+            cancelActive = {
+                browser.closed = true
+                webView.stopLoading()
+                webView.destroy()
+                running = false
+            }
 
             thread(name = "pz-relogin") {
                 val ok = try {
                     ProfilZaufanyLogin(browser, OtpInbox, creds.username, creds.password, log = { android.util.Log.d("ikmobile", it) })
                         .authenticate()
-                    store.onSuccessfulLogin()
-                    store.log("Zalogowano automatycznie")
-                    Notifications.cancelAuth(app)
+                    synchronized(Store.lock) {
+                        if (epoch == Account.epoch) {
+                            store.onSuccessfulLogin()
+                            store.log("Zalogowano automatycznie")
+                            Notifications.cancelAuth(app)
+                        }
+                    }
                     true
                 } catch (e: AuthFailure) {
-                    onFailure(app, store, e.reason)
+                    synchronized(Store.lock) { if (epoch == Account.epoch) onFailure(app, store, e.reason) }
                     false
                 } catch (e: Exception) {
-                    onFailure(app, store, "error_${e.javaClass.simpleName}")
+                    synchronized(Store.lock) { if (epoch == Account.epoch) onFailure(app, store, "error_${e.javaClass.simpleName}") }
                     false
                 }
-                main.post {
+                main.post completion@{
+                    if (wake.isHeld) wake.release()
+                    if (epoch != Account.epoch || browser.closed) return@completion
+                    cancelActive = null
                     browser.closed = true
                     webView.stopLoading()
                     webView.destroy()
                     running = false
-                    if (wake.isHeld) wake.release()
                     onDone(ok)
                 }
             }

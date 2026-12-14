@@ -3,6 +3,7 @@ package io.github.lojteek.ikmobile
 import android.content.Context
 import io.github.lojteek.ikmobile.core.Api
 import io.github.lojteek.ikmobile.core.CaughtSlot
+import io.github.lojteek.ikmobile.core.MonitorConfig
 import io.github.lojteek.ikmobile.core.Search
 import io.github.lojteek.ikmobile.core.SearchQuota
 import io.github.lojteek.ikmobile.core.StaticData
@@ -25,11 +26,25 @@ enum class Outcome(val label: String) {
  * One polling cycle: keep the session alive, search, compare with the current
  * booking, notify. A port of the desktop app's run_check().
  */
-class Checker(private val context: Context) {
+class Checker(
+    private val context: Context,
+    private val hasSession: () -> Boolean = Session::present,
+    private val request: (Context, String, String, String?) -> HttpResult = Http::request,
+) {
     private val store = Store(context)
 
-    private fun finish(outcome: Outcome, message: String = ""): Outcome {
+    private var revision = 0L
+    private var accountEpoch = 0L
+    private fun stale() = store.revision != revision || Account.epoch != accountEpoch
+    private fun finish(outcome: Outcome, message: String = ""): Outcome = synchronized(Store.lock) {
+        if (stale()) return Outcome.SETUP_INCOMPLETE
         store.lastCheckAt = System.currentTimeMillis()
+        if (outcome == Outcome.NO_SLOT || outcome == Outcome.SLOT_FOUND) {
+            store.lastSuccessAt = store.lastCheckAt
+        } else {
+            store.hitsJson = ""
+            Notifications.cancelSlots(context)
+        }
         if (store.outcome != outcome.name) Stats.status(outcome.name)
         store.outcome = outcome.name
         store.message = message
@@ -38,7 +53,8 @@ class Checker(private val context: Context) {
     }
 
     /** Record a rate-limit block and tell the user once per block, with a live countdown. */
-    private fun rateLimited(untilSec: Long, serverSide: Boolean): Outcome {
+    private fun rateLimited(untilSec: Long, serverSide: Boolean): Outcome = synchronized(Store.lock) {
+        if (stale()) return Outcome.SETUP_INCOMPLETE
         store.rateLimitUntil = untilSec
         if (store.monitoringEnabled && untilSec > store.rateLimitNotified) {
             store.rateLimitNotified = untilSec
@@ -54,14 +70,20 @@ class Checker(private val context: Context) {
             store.lastCheckAt = System.currentTimeMillis()
             return Outcome.entries.firstOrNull { it.name == store.outcome } ?: Outcome.NO_SLOT
         }
-        val config = store.config
+        val config = synchronized(Store.lock) {
+            revision = store.revision
+            accountEpoch = Account.epoch
+            store.config
+        }
         if (config == null || config.problems().isNotEmpty()) {
             return finish(Outcome.SETUP_INCOMPLETE, config?.problems()?.joinToString("; ") ?: "")
         }
-        if (!Session.present()) return finish(Outcome.NO_SESSION)
+        if (!hasSession()) return finish(Outcome.NO_SESSION)
+        if (stale()) return Outcome.SETUP_INCOMPLETE
 
         // 1. Keep the session alive (renews the short-lived access token).
-        val refresh = Http.request(context, Api.REFRESH_URL)
+        val refresh = request(context, Api.REFRESH_URL, "GET", null)
+        if (stale()) return Outcome.SETUP_INCOMPLETE
         when (refresh.status) {
             null -> return finish(Outcome.NETWORK_ERROR, "nie można połączyć się z info-kierowca.pl")
             200, 204 -> {}
@@ -77,8 +99,23 @@ class Checker(private val context: Context) {
 
         // 3. Search.
         val today = LocalDate.now()
-        val request = Search.buildRequest(config, today, Catalog.centers(context).map { it.id })
-        val result = Http.request(context, request.url, "POST", request.body.toString())
+        val search = Search.buildRequest(config, today, Catalog.centers(context).map { it.id })
+        if (stale()) return Outcome.SETUP_INCOMPLETE
+        val result = request(context, search.url, "POST", search.body.toString())
+        return synchronized(Store.lock) {
+            if (stale()) {
+                // A completed search counts against the same account's quota even after a filter change.
+                if (Account.epoch == accountEpoch && result.status == 200) {
+                    store.searchTimes = SearchQuota.record(store.searchTimes, nowSec)
+                }
+                Outcome.SETUP_INCOMPLETE
+            } else {
+                process(result, config, today, nowSec)
+            }
+        }
+    }
+
+    private fun process(result: HttpResult, config: MonitorConfig, today: LocalDate, nowSec: Long): Outcome {
         when (result.status) {
             null -> return finish(Outcome.NETWORK_ERROR, "nie można połączyć się z info-kierowca.pl")
             401, 403, 500 -> return finish(Outcome.AUTH_EXPIRED, "wyszukiwanie: HTTP ${result.status}")
@@ -105,19 +142,23 @@ class Checker(private val context: Context) {
         // Share what we just observed so other watchers of these centers benefit.
         Pool.publish(slots, config.category)
 
-        val better = slots.filter { it.isBetterThan(config.currentSlotDate) }
+        val better = slots.filter { it.isBetterThan(config.currentSlotDate) }.distinctBy { it.signature }
+        val knownBefore = store.previousMatches
+        store.previousMatches = better.mapTo(mutableSetOf()) { it.signature }
         if (better.isEmpty()) {
             store.lastNotifiedSignature = ""
+            Notifications.cancelSlots(context)
             val info = if (slots.isEmpty()) "" else "${slots.size} pasujących, ale nie wcześniej niż obecny termin"
             return finish(Outcome.NO_SLOT, info)
         }
-        val knownBefore = store.caught.map { it.slot.signature }.toSet()
-        store.caught = CaughtSlot.record(store.caught, better, System.currentTimeMillis())
-        Stats.caught(better.filter { it.signature !in knownBefore }, config.currentSlotDate)
+        val detected = better.filter { it.signature !in knownBefore }
+        if (detected.isNotEmpty()) {
+            store.caught = CaughtSlot.record(store.caught, detected, System.currentTimeMillis())
+            Stats.caught(detected, config.currentSlotDate)
+        }
         val best = better.first()
-        if (best.signature != store.lastNotifiedSignature) {
+        if (best.signature != store.lastNotifiedSignature && Notifications.slotFound(context, best, better)) {
             store.lastNotifiedSignature = best.signature
-            Notifications.slotFound(context, best, better)
         }
         return finish(Outcome.SLOT_FOUND, best.describe())
     }

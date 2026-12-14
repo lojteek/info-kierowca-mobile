@@ -30,7 +30,11 @@ class RadarWidget : AppWidgetProvider() {
                 store.outcome == "NO_SLOT" -> "Radar aktywny"
                 else -> Outcome.entries.find { it.name == store.outcome }?.label ?: "Radar aktywny"
             }
-            val detail = if (store.lastCheckAt > 0) "Sprawdzono: ${Ui.dateTime(store.lastCheckAt)}" else "Otwórz aplikację"
+            val detail = when {
+                store.lastCheckAt <= 0 -> "Otwórz aplikację"
+                store.confirmed -> "Sprawdzono: " + Ui.dateTime(store.lastCheckAt)
+                else -> "Próba: " + Ui.dateTime(store.lastCheckAt)
+            }
             val views = RemoteViews(context.packageName, R.layout.radar_widget)
             views.setTextViewText(R.id.radar_status, status)
             views.setTextViewText(R.id.radar_detail, detail)

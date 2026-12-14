@@ -50,7 +50,7 @@ object Billing {
 
     private fun save(info: CustomerInfo) {
         val context = appContext ?: return
-        if (Demo.active) return
+        if (Demo.active || (Account.configured && Account.user?.uid != Purchases.sharedInstance.appUserID)) return
         val created = Account.user?.metadata?.creationTimestamp
         Store(context).accessUntil = Access.entitlement(created, info.nonSubscriptionTransactions.map {
             it.productIdentifier to it.purchaseDate.time
@@ -70,7 +70,6 @@ object Billing {
     }
 
     fun onSignedOut(context: Context) {
-        Store(context).accessUntil = 0
         cachedPackage = null
         if (!configured || !Purchases.isConfigured || Purchases.sharedInstance.isAnonymous) return
         Purchases.sharedInstance.logOutWith({ }) { }

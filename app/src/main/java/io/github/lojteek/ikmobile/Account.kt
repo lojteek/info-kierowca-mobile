@@ -39,6 +39,41 @@ import com.google.firebase.auth.OAuthProvider
  * for the user.
  */
 object Account {
+    @Volatile var epoch = 0L
+        private set
+
+    // Only the active account may keep a local profile. No migration of unowned
+    // data on a fresh login, including a login after an older app's sign-out.
+    internal fun bind(context: Context, uid: String?, restoring: Boolean = false) {
+        val prefs = context.getSharedPreferences(Store.FILE, Context.MODE_PRIVATE)
+        val old = prefs.getString("owner_uid", null)
+        if (old == uid && (uid != null || prefs.all.isEmpty())) return
+        if (old != null || (prefs.all.isNotEmpty() && !(restoring && uid != null))) {
+            clearDevice(context)
+        }
+        if (uid != null) prefs.edit().putString("owner_uid", uid).apply()
+    }
+
+    internal fun clearDevice(context: Context, done: () -> Unit = {}) {
+        val app = context.applicationContext
+        synchronized(Store.lock) {
+            epoch++
+            MonitorService.reset(app)
+            Relogin.cancel()
+            OtpInbox.clear()
+            // Includes encrypted credentials, PKK, both result lists and billing cache.
+            app.getSharedPreferences(Store.FILE, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        RadarWidget.refresh(app)
+        android.webkit.WebStorage.getInstance().deleteAllData()
+        val cookies = android.webkit.CookieManager.getInstance()
+        cookies.removeAllCookies {
+            cookies.flush()
+            done()
+        }
+    }
+
     /** Accounts are on when the build carries a Firebase configuration. */
     val configured: Boolean
         get() = BuildConfig.FIREBASE_API_KEY.isNotBlank() &&
@@ -48,8 +83,8 @@ object Account {
     val googleAvailable: Boolean get() = configured && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
 
     fun init(app: Context) {
-        if (!configured || FirebaseApp.getApps(app).isNotEmpty()) return
-        FirebaseApp.initializeApp(
+        if (!configured) return
+        if (FirebaseApp.getApps(app).isEmpty()) FirebaseApp.initializeApp(
             app,
             FirebaseOptions.Builder()
                 .setApiKey(BuildConfig.FIREBASE_API_KEY)
@@ -57,6 +92,8 @@ object Account {
                 .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
                 .build(),
         )
+        bind(app, user?.uid, restoring = true)
+        auth.addAuthStateListener { bind(app, it.currentUser?.uid) }
     }
 
     private val auth: FirebaseAuth get() = FirebaseAuth.getInstance()
@@ -111,7 +148,7 @@ object Account {
             activity,
             request,
             CancellationSignal(),
-            activity.mainExecutor,
+            androidx.core.content.ContextCompat.getMainExecutor(activity),
             object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
                 override fun onResult(result: GetCredentialResponse) {
                     val credential = result.credential
@@ -154,8 +191,9 @@ object Account {
         auth.startActivityForSignInWithProvider(activity, provider).finish(activity, done)
     }
 
-    fun signOut(context: Context) {
+    fun signOut(context: Context, done: () -> Unit) {
         if (!configured) return
+        clearDevice(context, done)
         auth.signOut()
         Billing.onSignedOut(context)
         clearGoogleChoice(context)
@@ -168,7 +206,7 @@ object Account {
             if (task.isSuccessful) {
                 Billing.onSignedOut(context)
                 clearGoogleChoice(context)
-                done(null)
+                clearDevice(context) { done(null) }
             } else {
                 done(message(task.exception))
             }
@@ -180,7 +218,7 @@ object Account {
             CredentialManager.create(context).clearCredentialStateAsync(
                 ClearCredentialStateRequest(),
                 null,
-                context.mainExecutor,
+                androidx.core.content.ContextCompat.getMainExecutor(context),
                 object : CredentialManagerCallback<Void?, ClearCredentialException> {
                     override fun onResult(result: Void?) {}
                     override fun onError(e: ClearCredentialException) {}
@@ -193,6 +231,7 @@ object Account {
     private fun Task<AuthResult>.finish(context: Context, done: (String?) -> Unit) {
         addOnCompleteListener { task ->
             if (task.isSuccessful) {
+                bind(context, user?.uid)
                 Billing.onSignedIn(context.applicationContext)
                 done(null)
             } else {
