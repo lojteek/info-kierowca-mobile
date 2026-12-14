@@ -53,15 +53,16 @@ object ConfigUi {
     fun row(context: Context, icon: Int, title: String, value: String, valueColor: Int? = null, onClick: () -> Unit): LinearLayout {
         val pal = Ui.palette(context)
         return Ui.row(context).apply {
-            setPadding(dp(context, 12), dp(context, 13), dp(context, 10), dp(context, 13))
-            addView(Ui.iconBadge(context, icon, Palette.BLUE, 32))
-            addWeighted(Ui.text(context, title, 15.5f, medium = true).apply { setPadding(dp(context, 12), 0, dp(context, 8), 0) })
-            addView(Ui.text(context, value, 14.5f, color = valueColor ?: pal.secondary).apply {
-                gravity = Gravity.END
-                maxWidth = dp(context, 170)
-                maxLines = 2
-            })
-            addView(Ui.icon(context, R.drawable.ic_chevron, pal.tertiary, 18), LinearLayout.LayoutParams(dp(context, 18), dp(context, 18)).apply { leftMargin = dp(context, 4) })
+            setPadding(dp(context, 10), dp(context, 11), dp(context, 10), dp(context, 11))
+            addView(Ui.softIcon(context, icon, valueColor ?: Palette.BLUE, 40))
+            val texts = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(context, 14), 0, dp(context, 8), 0)
+                addView(Ui.text(context, title, 12.5f, color = pal.secondary))
+                addView(Ui.text(context, value, 15.5f, bold = true, color = valueColor ?: pal.text).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+            }
+            addWeighted(texts)
+            addView(Ui.icon(context, R.drawable.ic_chevron, pal.tertiary, 18), LinearLayout.LayoutParams(dp(context, 18), dp(context, 18)))
             background = Ui.rounded(0, dp(context, 16).toFloat())
             Ui.clickable(this, dp(context, 16).toFloat(), onClick)
         }

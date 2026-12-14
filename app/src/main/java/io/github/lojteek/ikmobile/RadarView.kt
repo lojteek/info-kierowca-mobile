@@ -65,9 +65,9 @@ class RadarView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val r = min(width, height) / 2f - 2f
+        val r = min(width, height) / 2f - 1f
         val density = resources.displayMetrics.density
-        ring.strokeWidth = 1.5f * density
+        ring.strokeWidth = 1.2f * density
         for (i in 1..3) canvas.drawCircle(cx, cy, r * i / 3f, ring)
 
         if (running) {
@@ -83,7 +83,7 @@ class RadarView(context: Context) : View(context) {
         }
 
         // The learner "L": its arms are the radar axes.
-        axis.strokeWidth = 4f * density
+        axis.strokeWidth = maxOf(2.5f * density, r * 0.07f)
         canvas.drawLine(cx - r * 0.55f, cy - r * 0.62f, cx - r * 0.55f, cy + r * 0.5f, axis)
         canvas.drawLine(cx - r * 0.55f, cy + r * 0.5f, cx + r * 0.62f, cy + r * 0.5f, axis)
 
@@ -91,8 +91,8 @@ class RadarView(context: Context) : View(context) {
             val a = Math.toRadians(deg.toDouble())
             val x = cx + (cos(a) * r * dist).toFloat()
             val y = cy + (sin(a) * r * dist).toFloat()
-            canvas.drawCircle(x, y, 9f * density, glow)
-            canvas.drawCircle(x, y, 4.5f * density, blip)
+            canvas.drawCircle(x, y, maxOf(5f * density, r * 0.11f), glow)
+            canvas.drawCircle(x, y, maxOf(2.5f * density, r * 0.055f), blip)
         }
     }
 }

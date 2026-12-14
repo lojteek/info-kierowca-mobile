@@ -95,21 +95,13 @@ private struct MonitoringTab: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        Page(title: nil) {
-            HStack(spacing: 10) {
-                Image("Logo").resizable().frame(width: 40, height: 40)
-                (Text("Prawko").foregroundColor(.primary) + Text("Radar").foregroundColor(Theme.blue))
-                    .font(.system(size: 26, weight: .heavy))
-                    .tracking(-0.4)
-                Spacer()
-                if model.checking { ProgressView() }
-            }
-            .padding(.top, 6)
-            RadarCard()
+        Page(title: "Monitoring", subtitle: ConfigSummary.text(model.state.config)) {
+            StatusCard()
+            if let best = model.bestSlot { FoundBanner(slot: best) }
             if !model.hasAccess { AccessCard(compact: true) }
             TodoCard()
             WhereWhenCard()
-            Text("Radar sprawdza co \((model.state.config?.effectivePollInterval ?? Api.defaultPollInterval) / 60) min — tak często, jak pozwala info-kierowca.pl (ok. 10 wyszukiwań na godzinę; częstsze grożą blokadą). Jedno sprawdzenie obejmuje wszystkie Twoje ośrodki. W tle iOS sam decyduje, kiedy wybudzić aplikację.")
+            Text("Radar sprawdza co \((model.state.config?.effectivePollInterval ?? Api.defaultPollInterval) / 60) min — tyle pozwala info-kierowca.pl bez blokady. W tle iOS sam decyduje, kiedy wybudzić aplikację.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
@@ -118,150 +110,189 @@ private struct MonitoringTab: View {
     }
 }
 
-private enum Mood { case found, watching, attention, idle }
+private enum Mood { case watching, attention, idle }
 
-private struct RadarCard: View {
+/// Radar status: live radar tile, one line of state, countdown bar, one action.
+private struct StatusCard: View {
     @EnvironmentObject private var model: AppModel
 
     private var mood: Mood {
-        let found = model.bestSlot != nil
-        guard model.state.monitoring else { return model.state.outcome == .slotFound && found ? .found : .idle }
+        guard model.state.monitoring else { return .idle }
         switch model.state.outcome {
-        case .slotFound: return found ? .found : .watching
         case .noSession, .authExpired, .setupIncomplete, .unexpected, .networkError: return .attention
         default: return .watching
         }
     }
 
-    private var colors: [Color] {
+    private var tile: [Color] {
         switch mood {
-        case .found, .watching: return [Theme.blue, Theme.indigo]
+        case .watching: return [Theme.blue, Theme.indigo]
         case .attention: return [Theme.orange, Theme.red]
-        case .idle: return [Theme.slate, Theme.slateLight]
+        case .idle: return [Theme.slateLight, Theme.slate]
         }
     }
 
-    private var eyebrow: String {
+    private var chip: (String, Color) {
         switch mood {
-        case .found: return "ZNALEZIONO TERMIN"
-        case .watching: return "RADAR AKTYWNY"
-        case .attention: return "WYMAGA UWAGI"
-        case .idle: return "RADAR WYŁĄCZONY"
+        case .watching: return (model.checking ? "Sprawdzam…" : "Aktywny", Theme.green)
+        case .attention: return ("Wymaga uwagi", Theme.orange)
+        case .idle: return ("Wyłączony", Theme.slateLight)
         }
     }
 
-    private var title: String {
+    private var headline: String {
         switch mood {
-        case .found:
-            guard let best = model.bestSlot else { return "" }
-            return "\(best.dateTime.day.day) \(Theme.monthsLong[best.dateTime.day.month - 1]), \(String(format: "%02d:%02d", best.dateTime.hour, best.dateTime.minute))"
         case .watching: return "Szukam wcześniejszego terminu"
         case .attention: return model.state.outcome?.label ?? "Wymaga uwagi"
-        case .idle: return "Włącz radar, a ja poszukam"
+        case .idle: return "Radar jest wyłączony"
         }
     }
 
-    private var subtitle: String {
-        if mood == .found, let best = model.bestSlot { return "\(best.examType.label) · \(best.shortWordName)" }
-        if mood == .attention, !model.state.message.isEmpty { return model.state.message }
-        return ConfigSummary.text(model.state.config)
+    private var detail: String {
+        switch mood {
+        case .watching: return "Dam znać powiadomieniem, gdy coś złapię."
+        case .attention: return model.state.message.isEmpty ? "Sprawdź połączenie z info-kierowca.pl." : model.state.message
+        case .idle:
+            return model.state.lastCheckAt.map { "Ostatnie sprawdzenie o \(Theme.time($0))." }
+                ?? "Włącz go, a poszukam wcześniejszego terminu."
+        }
     }
 
-    private func countdown(_ now: Date) -> String {
-        let last = model.state.lastCheckAt.map { " · ostatnie \(Theme.time($0))" } ?? ""
-        guard model.state.monitoring else {
-            return model.state.lastCheckAt.map { "Ostatnie sprawdzenie \(Theme.time($0))" } ?? "Radar czeka na włączenie"
-        }
-        if model.checking { return "Sprawdzam teraz…\(last)" }
-        guard let next = model.state.nextCheckAt, next > now else { return "Sprawdzam za chwilę…\(last)" }
-        let left = Int(next.timeIntervalSince(now))
-        return String(format: "Następne sprawdzenie za %d:%02d", left / 60, left % 60) + last
-    }
+    private var interval: Double { Double(model.state.config?.effectivePollInterval ?? Api.defaultPollInterval) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text(eyebrow)
-                .font(.caption.weight(.heavy))
-                .tracking(1.2)
-                .foregroundStyle(mood == .found ? Theme.mint : .white.opacity(0.85))
-            RadarView(running: model.state.monitoring && mood != .attention, blips: blips)
-                .frame(width: 176, height: 176)
-                .padding(.vertical, 14)
-            Text(title)
-                .font(.system(.title2, design: .rounded).weight(.bold))
-                .multilineTextAlignment(.center)
-            Text(subtitle)
-                .font(.callout.weight(.medium))
-                .opacity(0.9)
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .padding(.top, 4)
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(countdown(context.date))
-                    .font(.footnote.weight(.semibold).monospacedDigit())
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(.white.opacity(0.18), in: Capsule())
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 16) {
+                RadarView(running: mood == .watching, blips: blips)
+                    .frame(width: 70, height: 70)
+                    .padding(9)
+                    .background(LinearGradient(colors: tile, startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Circle().fill(chip.1).frame(width: 8, height: 8)
+                        Text(chip.0).font(.caption.weight(.bold)).foregroundStyle(chip.1)
+                    }
+                    Text(headline).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                }
+                Spacer(minLength: 0)
             }
-            .padding(.top, 14)
+            if mood == .watching {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    countdown(context.date)
+                }
+            }
+            actions
+        }
+        .card(padding: 18)
+    }
+
+    @ViewBuilder private func countdown(_ now: Date) -> some View {
+        let left = max(0, model.state.nextCheckAt.map { $0.timeIntervalSince(now) } ?? 0)
+        let progress = model.checking ? 1 : min(1, max(0, 1 - left / interval))
+        VStack(spacing: 7) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.cardAlt)
+                    Capsule()
+                        .fill(LinearGradient(colors: [Theme.blue, Theme.indigo], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(6, geo.size.width * progress))
+                }
+            }
+            .frame(height: 6)
+            HStack {
+                Text(model.checking ? "Sprawdzam teraz…"
+                     : left > 0 ? String(format: "Następne sprawdzenie za %d:%02d", Int(left) / 60, Int(left) % 60)
+                     : "Sprawdzam za chwilę…")
+                Spacer()
+                if let last = model.state.lastCheckAt { Text("ostatnie \(Theme.time(last))") }
+            }
+            .font(.caption.weight(.medium).monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        let problems = model.state.config?.problems() ?? ["Uzupełnij ustawienia"]
+        switch mood {
+        case .idle:
+            Button { model.startMonitoring() } label: {
+                Label("Włącz radar", systemImage: "play.fill").primaryButton(enabled: problems.isEmpty)
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(!problems.isEmpty)
+            if let first = problems.first {
+                Label(first, systemImage: "exclamationmark.circle.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.orange)
+            }
+        case .watching:
+            Button { model.stopMonitoring() } label: {
+                Label("Zatrzymaj radar", systemImage: "stop.fill").secondaryButton()
+            }
+            .buttonStyle(PressableStyle())
+        case .attention:
             HStack(spacing: 10) {
-                Button {
-                    if model.state.monitoring { model.stopMonitoring() } else { model.startMonitoring() }
-                } label: {
-                    Label(model.state.monitoring ? "Zatrzymaj" : "Włącz radar", systemImage: model.state.monitoring ? "stop.fill" : "play.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .foregroundStyle(colors[0])
-                        .background(.white, in: Capsule())
+                Button { model.stopMonitoring() } label: {
+                    Text("Zatrzymaj").secondaryButton()
                 }
                 .buttonStyle(PressableStyle())
-                .disabled(!model.state.monitoring && !(model.state.config?.problems().isEmpty ?? false))
-                if mood == .found {
-                    Button { model.tab = "terminy" } label: {
-                        Label("Zobacz", systemImage: "calendar")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .foregroundStyle(Theme.indigo)
-                            .background(Theme.mint, in: Capsule())
-                    }
-                    .buttonStyle(PressableStyle())
-                } else if mood == .attention && !model.hasSession {
+                if !model.hasSession {
                     Button { model.sheet = .login(auto: Keychain.hasCredentials) } label: {
-                        Label("Zaloguj", systemImage: "person.badge.key.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .foregroundStyle(.white)
-                            .background(.white.opacity(0.2), in: Capsule())
+                        Text("Zaloguj ponownie").primaryButton()
                     }
                     .buttonStyle(PressableStyle())
+                } else {
+                    Button { Task { await model.checkNow() } } label: {
+                        Text("Spróbuj teraz").primaryButton()
+                    }
+                    .buttonStyle(PressableStyle())
+                    .disabled(model.checking)
                 }
             }
-            .padding(.top, 18)
         }
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity)
-        .padding(20)
-        .background(
-            ZStack {
-                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                Circle().fill(.white.opacity(0.07)).frame(width: 240).offset(x: 150, y: -140)
-                Circle().fill(.white.opacity(0.05)).frame(width: 180).offset(x: -160, y: 150)
-            }
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .shadow(color: colors[0].opacity(0.35), radius: 18, x: 0, y: 10)
     }
 
     private var blips: [CGPoint] {
-        (model.state.caught ?? []).prefix(5).map { c in
+        (model.state.caught ?? []).prefix(4).map { c in
             let h = UInt32(truncatingIfNeeded: c.slot.signature.hashValue)
             let angle = Double(h % 360) * .pi / 180
-            let dist = 0.35 + Double((h >> 16) & 0xFF) / 255 * 0.55
+            let dist = 0.35 + Double((h >> 16) & 0xFF) / 255 * 0.5
             return CGPoint(x: cos(angle) * dist, y: sin(angle) * dist)
         }
+    }
+}
+
+/// "Złapano termin" strip on the Monitoring tab; opens Terminy.
+private struct FoundBanner: View {
+    @EnvironmentObject private var model: AppModel
+    let slot: Slot
+
+    var body: some View {
+        Button { model.tab = "terminy" } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(Theme.green, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Złapałem wcześniejszy termin").font(.subheadline.weight(.bold)).foregroundStyle(Theme.green)
+                    Text("\(SlotText.title(slot)) · \(slot.shortWordName)")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.green)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
     }
 }
 
@@ -273,12 +304,12 @@ struct RadarView: View {
     var body: some View {
         TimelineView(.animation(paused: !running)) { context in
             Canvas { ctx, size in
-                let r = min(size.width, size.height) / 2 - 2
+                let r = min(size.width, size.height) / 2 - 1
                 let c = CGPoint(x: size.width / 2, y: size.height / 2)
                 for i in 1...3 {
                     let rr = r * CGFloat(i) / 3
                     ctx.stroke(Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2)),
-                               with: .color(.white.opacity(0.25)), lineWidth: 1.5)
+                               with: .color(.white.opacity(0.25)), lineWidth: 1.2)
                 }
                 if running {
                     let t = context.date.timeIntervalSinceReferenceDate
@@ -290,7 +321,7 @@ struct RadarView: View {
                         .init(color: .clear, location: 0),
                         .init(color: .clear, location: 0.72),
                         .init(color: Theme.mint.opacity(0.05), location: 0.8),
-                        .init(color: Theme.mint.opacity(0.55), location: 1),
+                        .init(color: Theme.mint.opacity(0.6), location: 1),
                     ])
                     sweep.fill(Path(ellipseIn: CGRect(x: -r, y: -r, width: r * 2, height: r * 2)),
                                with: .conicGradient(gradient, center: .zero, angle: .zero))
@@ -299,14 +330,35 @@ struct RadarView: View {
                 axes.move(to: CGPoint(x: c.x - r * 0.55, y: c.y - r * 0.62))
                 axes.addLine(to: CGPoint(x: c.x - r * 0.55, y: c.y + r * 0.5))
                 axes.addLine(to: CGPoint(x: c.x + r * 0.62, y: c.y + r * 0.5))
-                ctx.stroke(axes, with: .color(.white.opacity(0.85)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                ctx.stroke(axes, with: .color(.white.opacity(0.9)),
+                           style: StrokeStyle(lineWidth: max(2.5, r * 0.07), lineCap: .round, lineJoin: .round))
+                let outer = max(5, r * 0.11), inner = max(2.5, r * 0.055)
                 for b in blips {
                     let p = CGPoint(x: c.x + b.x * r, y: c.y + b.y * r)
-                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - 9, y: p.y - 9, width: 18, height: 18)), with: .color(Theme.mint.opacity(0.3)))
-                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - 4.5, y: p.y - 4.5, width: 9, height: 9)), with: .color(Theme.mint))
+                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - outer, y: p.y - outer, width: outer * 2, height: outer * 2)), with: .color(Theme.mint.opacity(0.3)))
+                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - inner, y: p.y - inner, width: inner * 2, height: inner * 2)), with: .color(Theme.mint))
                 }
             }
         }
+    }
+}
+
+/// Short Polish texts for a slot.
+enum SlotText {
+    static func clock(_ slot: Slot) -> String { String(format: "%02d:%02d", slot.dateTime.hour, slot.dateTime.minute) }
+
+    /// "nd. 20 gru, 10:20"
+    static func title(_ slot: Slot) -> String {
+        let d = slot.dateTime.day
+        return "\(Theme.weekdaysShort[Theme.weekdayIndex(d)]) \(d.day) \(Theme.months[d.month - 1].lowercased()), \(clock(slot))"
+    }
+
+    /// "1 miejsce", "3 miejsca", "5 miejsc"
+    static func places(_ n: Int) -> String {
+        let last = n % 10, lastTwo = n % 100
+        if n == 1 { return "1 miejsce" }
+        if (2...4).contains(last) && !(12...14).contains(lastTwo) { return "\(n) miejsca" }
+        return "\(n) miejsc"
     }
 }
 
@@ -345,7 +397,7 @@ enum ConfigSummary {
 
 // MARK: - Where and when
 
-/// Row: icon badge, title, value on the right, chevron.
+/// Row: soft icon, small title with the value under it, chevron.
 struct ValueRow: View {
     let icon: String
     let title: String
@@ -353,18 +405,24 @@ struct ValueRow: View {
     var warn = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            IconBadge(systemName: icon, color: Theme.blue, size: 32)
-            Text(title).font(.body.weight(.medium)).foregroundStyle(.primary)
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(warn ? Theme.orange : Theme.blue)
+                .frame(width: 38, height: 38)
+                .background((warn ? Theme.orange : Theme.blue).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.caption).foregroundStyle(.secondary)
+                Text(value)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(warn ? Theme.orange : .primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
             Spacer(minLength: 8)
-            Text(value)
-                .font(.subheadline)
-                .foregroundStyle(warn ? Theme.orange : .secondary)
-                .multilineTextAlignment(.trailing)
-                .lineLimit(3)
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 11)
+        .padding(.vertical, 9)
         .contentShape(Rectangle())
     }
 }
@@ -390,11 +448,11 @@ struct WhereWhenCard: View {
                     ))
                 } label: {
                     ValueRow(icon: "mappin.circle.fill", title: "Ośrodki WORD",
-                             value: c.organizationIds.isEmpty ? "Wybierz" : c.organizationIds.map { ConfigSummary.shortName(Catalog.centerName($0)) }.joined(separator: "\n"),
+                             value: c.organizationIds.isEmpty ? "Wybierz" : c.organizationIds.map { ConfigSummary.shortName(Catalog.centerName($0)) }.joined(separator: ", "),
                              warn: c.organizationIds.isEmpty)
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 44)
+                Divider().padding(.leading, 52)
                 Menu {
                     Button("Praktyka (jazda)") { model.editConfig { $0.examTypes = [.practice] } }
                     Button("Teoria") { model.editConfig { $0.examTypes = [.theoretical] } }
@@ -403,7 +461,7 @@ struct WhereWhenCard: View {
                     ValueRow(icon: c.examTypes.contains(.practice) ? "car.fill" : "book.fill", title: "Egzamin", value: ConfigSummary.examLabel(c.examTypes))
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 44)
+                Divider().padding(.leading, 52)
                 Menu {
                     ForEach(Catalog.categories) { cat in
                         Button("\(cat.code) — \(ConfigSummary.categoryName(cat.code))") { model.editConfig { $0.category = cat.id } }
@@ -412,24 +470,24 @@ struct WhereWhenCard: View {
                     ValueRow(icon: "car.side.fill", title: "Kategoria", value: Catalog.categories.first { $0.id == c.category }?.code ?? "—")
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 44)
+                Divider().padding(.leading, 52)
                 Button { sheet = .currentDate } label: {
                     ValueRow(icon: "calendar.badge.checkmark", title: "Mój obecny termin", value: c.currentSlotDate?.display ?? "nie mam")
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 44)
+                Divider().padding(.leading, 52)
                 Button { sheet = .startDate } label: {
                     ValueRow(icon: "calendar", title: "Szukaj od", value: c.searchStartDate?.display ?? "jak najwcześniej")
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 44)
+                Divider().padding(.leading, 52)
                 Button { sheet = .hours } label: {
                     ValueRow(icon: "clock.fill", title: "Godziny", value: ConfigSummary.hours(c.earliestHour, c.latestHour))
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 44)
+                Divider().padding(.leading, 52)
                 Button { sheet = .pkk } label: {
-                    ValueRow(icon: "person.text.rectangle.fill", title: "Numer PKK", value: c.profileNumber.isEmpty ? "Uzupełnij" : c.profileNumber, warn: c.profileNumber.isEmpty)
+                    ValueRow(icon: "person.text.rectangle.fill", title: "Numer PKK", value: c.profileNumber.isEmpty ? "Uzupełnij numer" : c.profileNumber, warn: c.profileNumber.isEmpty)
                 }
                 .buttonStyle(.plain)
             }
@@ -701,28 +759,26 @@ private struct NoBestCard: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "dot.radiowaves.left.and.right")
-                .font(.system(size: 26, weight: .semibold))
+        HStack(spacing: 16) {
+            Image(systemName: model.state.monitoring ? "dot.radiowaves.left.and.right" : "pause.fill")
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(Theme.blue)
-                .frame(width: 60, height: 60)
-                .background(Theme.blue.opacity(0.13), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            Text("Jeszcze nic wcześniejszego").font(.headline).padding(.top, 4)
-            Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            if let last = model.state.lastCheckAt {
-                Pill(icon: "clock.fill", text: "Ostatnie sprawdzenie \(Theme.time(last))", tint: Theme.blue).padding(.top, 6)
+                .frame(width: 54, height: 54)
+                .background(Theme.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.state.monitoring ? "Jeszcze nic wcześniejszego" : "Radar jest wyłączony").font(.headline)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(maxWidth: .infinity)
-        .card(padding: 22)
+        .card(padding: 18)
     }
 
     private var detail: String {
-        if !model.state.monitoring { return "Włącz radar w zakładce Monitoring — dam znać, gdy pojawi się wcześniejszy termin." }
+        if !model.state.monitoring { return "Włącz go w zakładce Monitoring." }
         if let current = model.state.config?.currentSlotDate {
-            return "Szukam terminu przed \(current.display). Gdy go złapię, dostaniesz powiadomienie."
+            return "Szukam terminu przed \(current.display). Dam znać powiadomieniem."
         }
-        return "Gdy złapię pasujący termin, dostaniesz powiadomienie."
+        return "Dam znać powiadomieniem, gdy coś złapię."
     }
 }
 
@@ -731,46 +787,96 @@ private struct BestSlotCard: View {
     let slot: Slot
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let d = slot.dateTime.day
+        VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Pill(icon: "sparkles", text: "NAJBLIŻSZY TERMIN", tint: Theme.green, filled: true)
+                Text("NAJBLIŻSZY WOLNY TERMIN")
+                    .font(.caption.weight(.bold))
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
                 Spacer()
-                Text(Theme.relative(slot.dateTime.day)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.green)
+                Pill(icon: nil, text: Theme.relative(d), tint: Theme.green)
             }
-            HStack(spacing: 14) {
-                DateBadge(day: slot.dateTime.day, highlighted: true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(Theme.weekdays[Theme.weekdayIndex(slot.dateTime.day)].capitalized), godz. \(String(format: "%02d:%02d", slot.dateTime.hour, slot.dateTime.minute))")
-                        .font(.headline)
-                    Text(slot.wordName).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                    HStack(spacing: 6) {
-                        Pill(icon: slot.examType == .practice ? "car.fill" : "book.fill", text: slot.examType.label, tint: Theme.blue)
-                        if let places = slot.places { Pill(icon: "person.2.fill", text: "\(places) wolne", tint: Theme.green) }
-                    }
+            HStack(spacing: 16) {
+                VStack(spacing: 0) {
+                    Text("\(d.day)").font(.system(size: 34, weight: .bold, design: .rounded))
+                    Text(Theme.months[d.month - 1]).font(.system(size: 12, weight: .heavy)).tracking(0.5)
                 }
+                .foregroundStyle(Theme.green)
+                .frame(width: 74, height: 78)
+                .background(Theme.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("\(Theme.weekdays[Theme.weekdayIndex(d)].capitalized), \(SlotText.clock(slot))")
+                        .font(.title3.weight(.bold))
+                    Label(ConfigSummary.shortName(slot.wordName), systemImage: "mappin.and.ellipse")
+                        .lineLimit(1)
+                    Label(slot.examType.label + (slot.places.map { " · \(SlotText.places($0))" } ?? ""),
+                          systemImage: slot.examType == .practice ? "car.fill" : "book.fill")
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
             }
             if let current = model.state.config?.currentSlotDate {
-                let gain = Theme.daysFromToday(current) - Theme.daysFromToday(slot.dateTime.day)
+                let gain = Theme.daysFromToday(current) - Theme.daysFromToday(d)
                 if gain > 0 {
-                    Text("\(gain) dni wcześniej niż Twój obecny termin (\(current.display))")
+                    Label("\(gain) dni wcześniej niż Twój termin (\(current.display))", systemImage: "arrow.up.forward")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.green)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.green.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
-            Button {
-                model.sheet = .reservation
-            } label: {
+            Button { model.sheet = .reservation } label: {
                 Label("Zarezerwuj na info-kierowca.pl", systemImage: "arrow.up.right")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 13)
+                    .font(.body.weight(.bold))
+                    .frame(maxWidth: .infinity, minHeight: 52)
                     .foregroundStyle(.white)
-                    .background(LinearGradient(colors: [Theme.green, Theme.teal], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                    .background(Theme.green, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(PressableStyle())
         }
         .card(padding: 18)
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.green.opacity(0.35), lineWidth: 1.5))
+    }
+}
+
+/// One slot in a list: date square, day and time, subtitle, trailing status.
+private struct SlotRow: View {
+    let slot: Slot
+    let subtitle: String
+    let trailing: String
+    let active: Bool
+    var struck = false
+
+    var body: some View {
+        let d = slot.dateTime.day
+        let tint = active ? Theme.green : Theme.slateLight
+        HStack(spacing: 14) {
+            VStack(spacing: 0) {
+                Text("\(d.day)").font(.system(size: 18, weight: .bold, design: .rounded))
+                Text(Theme.months[d.month - 1]).font(.system(size: 10, weight: .heavy))
+            }
+            .foregroundStyle(tint)
+            .frame(width: 46, height: 46)
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(Theme.weekdays[Theme.weekdayIndex(d)].capitalized), \(SlotText.clock(slot))")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .strikethrough(struck, color: .secondary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Text(trailing)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(active ? Theme.green : .secondary)
+        }
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
     }
 }
 
@@ -801,37 +907,17 @@ private struct CaughtSection: View {
                 VStack(spacing: 0) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
                         let free = available.contains(item.slot.signature)
-                        let tint = free ? Theme.green : Theme.slateLight
-                        let d = item.slot.dateTime
                         Button {
                             if free { model.sheet = .reservation }
                         } label: {
-                            HStack(spacing: 12) {
-                                VStack(spacing: 0) {
-                                    Text("\(d.day.day)").font(.system(size: 17, weight: .bold, design: .rounded))
-                                    Text(Theme.months[d.day.month - 1]).font(.system(size: 10, weight: .heavy))
-                                }
-                                .foregroundStyle(tint)
-                                .frame(width: 46, height: 46)
-                                .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(Theme.weekdaysShort[Theme.weekdayIndex(d.day)]) \(String(format: "%02d:%02d", d.hour, d.minute)) · \(item.slot.shortWordName)")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    Text("\(item.slot.examType.label) · złapano \(when(item.foundAt))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 4)
-                                Pill(icon: nil, text: free ? "wolny" : "zajęty", tint: tint, filled: free)
-                            }
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
+                            SlotRow(slot: item.slot,
+                                    subtitle: "\(item.slot.shortWordName) · złapano \(when(item.foundAt))",
+                                    trailing: free ? "wolny" : "zajęty",
+                                    active: free, struck: !free)
                         }
                         .buttonStyle(.plain)
                         .disabled(!free)
-                        if index < shown.count - 1 { Divider().padding(.leading, 58) }
+                        if index < shown.count - 1 { Divider().padding(.leading, 60) }
                     }
                 }
                 .card(padding: 14)
@@ -854,30 +940,14 @@ private struct AvailableSection: View {
                 SectionTitle(title: "Wszystkie wolne", trailing: "\(model.state.hits.count)")
                 VStack(spacing: 0) {
                     ForEach(Array(hits.enumerated()), id: \.element.id) { index, slot in
-                        let better = slot.isBetter(than: model.state.config?.currentSlotDate)
                         Button { model.sheet = .reservation } label: {
-                            HStack(spacing: 12) {
-                                DateBadge(day: slot.dateTime.day, highlighted: better)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(Theme.weekdaysShort[Theme.weekdayIndex(slot.dateTime.day)]) \(String(format: "%02d:%02d", slot.dateTime.hour, slot.dateTime.minute)) · \(slot.examType.label)")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.primary)
-                                    Text(slot.shortWordName + (slot.places.map { " · miejsc: \($0)" } ?? ""))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer(minLength: 4)
-                                Text(Theme.relative(slot.dateTime.day))
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(better ? Theme.green : .secondary)
-                            }
-                            .padding(.vertical, 8)
-                            .contentShape(Rectangle())
-                            .opacity(better ? 1 : 0.75)
+                            SlotRow(slot: slot,
+                                    subtitle: "\(slot.shortWordName) · \(slot.examType.label)" + (slot.places.map { " · \(SlotText.places($0))" } ?? ""),
+                                    trailing: Theme.relative(slot.dateTime.day),
+                                    active: slot.isBetter(than: model.state.config?.currentSlotDate))
                         }
                         .buttonStyle(.plain)
-                        if index < hits.count - 1 { Divider().padding(.leading, 66) }
+                        if index < hits.count - 1 { Divider().padding(.leading, 60) }
                     }
                 }
                 .card(padding: 14)
