@@ -16,3 +16,4 @@ ios/IKCore/.build/
 ios/IKCore/.swiftpm/
 xcuserdata/
 DerivedData/
+.kotlin/
