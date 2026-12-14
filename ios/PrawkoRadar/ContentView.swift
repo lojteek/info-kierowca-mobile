@@ -32,6 +32,10 @@ struct ContentView: View {
                 }
             }
             .background(Theme.background.ignoresSafeArea())
+            // Keep scrolled content from showing through the status bar.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Color.clear.frame(height: 0).background(Theme.background.ignoresSafeArea(edges: .top))
+            }
             .navigationTitle("PrawkoRadar")
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $model.showSettings) { SettingsView() }

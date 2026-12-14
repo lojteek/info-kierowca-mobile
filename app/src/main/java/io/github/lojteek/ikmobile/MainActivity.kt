@@ -282,7 +282,10 @@ class MainActivity : Activity() {
                 background = Ui.rounded(pal.card, dp(this@MainActivity, 20).toFloat())
                 elevation = dp(this@MainActivity, 1).toFloat()
                 addView(Ui.softIcon(this@MainActivity, res, tint))
-                addView(Ui.text(this@MainActivity, label, 13f, medium = true).apply { setPadding(0, dp(this@MainActivity, 8), 0, 0) })
+                addView(Ui.text(this@MainActivity, label, 13f, medium = true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(this@MainActivity, 8), 0, 0)
+                })
             }
             Ui.clickable(t, dp(this, 20).toFloat(), onClick)
             if (row.childCount > 0) row.addSpace(12)

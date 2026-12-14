@@ -9,6 +9,10 @@ termin **wcześniejszy** niż ten, na który już jesteś zapisany.
 Wersja mobilna projektu [info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-notifier)
 (licencja MIT): ta sama logika wyszukiwania, limitów i logowania, przeniesiona z komputera na telefon.
 
+![Jak działa PrawkoRadar](docs/jak-dziala.png)
+
+![iPhone i Android](docs/galeria.png)
+
 > PrawkoRadar nie jest aplikacją rządową ani WORD i nie jest z nimi powiązany. Korzysta z publicznie
 > dostępnego serwisu info-kierowca.pl na Twoim koncie.
 
@@ -91,7 +95,8 @@ aplikacji w ustawieniach baterii producenta.
   - `full` — APK z GitHuba: dodatkowo odczyt kodu z SMS-a i prośba o wyłączenie optymalizacji baterii
     (`app/src/full/AndroidManifest.xml`).
 - `docs/brand/` — logo i grafiki (patrz niżej), `docs/screenshots/` — zrzuty ekranu robione
-  automatycznie przez workflow „Screenshots” w trybie demonstracyjnym.
+  automatycznie przez workflow „Screenshots” w trybie demonstracyjnym; `docs/compose_overview.py`
+  składa z nich `docs/jak-dziala.png` i `docs/galeria.png`.
 
 ### Klucz do podpisywania (wymagany do Sklepu Play)
 
