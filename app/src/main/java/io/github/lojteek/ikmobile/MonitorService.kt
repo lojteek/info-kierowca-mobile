@@ -1,0 +1,233 @@
+package io.github.lojteek.ikmobile
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Telephony
+import io.github.lojteek.ikmobile.core.Api
+import io.github.lojteek.ikmobile.core.PzSms
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Foreground service that checks for slots every few minutes. Each check is
+ * woken by an alarm (which also fires in Doze), so the phone can sleep in between.
+ */
+class MonitorService : Service() {
+    private val executor = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val checking = AtomicBoolean(false)
+    private lateinit var store: Store
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        store = Store(this)
+        instance = this
+    }
+
+    override fun onDestroy() {
+        instance = null
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        goForeground(statusText())
+        when (intent?.action) {
+            ACTION_STOP -> {
+                store.monitoringEnabled = false
+                store.nextCheckAt = 0
+                cancelAlarm(this)
+                store.log("Monitorowanie zatrzymane")
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            else -> {
+                if (!store.monitoringEnabled) store.log("Monitorowanie uruchomione")
+                store.monitoringEnabled = true
+                checkNow()
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun goForeground(text: String) {
+        val n = Notifications.monitor(this, text)
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(Notifications.ID_MONITOR, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(Notifications.ID_MONITOR, n)
+        }
+    }
+
+    private fun updateNotification() {
+        if (!store.monitoringEnabled) return
+        getSystemService(NotificationManager::class.java)
+            .notify(Notifications.ID_MONITOR, Notifications.monitor(this, statusText()))
+    }
+
+    private fun statusText(): String {
+        val outcome = Outcome.entries.firstOrNull { it.name == store.outcome }
+        val last = if (store.lastCheckAt > 0) "Ostatnio ${Ui.time(store.lastCheckAt)}: ${outcome?.label ?: "—"}" else "Pierwsze sprawdzenie…"
+        val detail = if (store.message.isNotBlank()) "\n${store.message}" else ""
+        val next = if (store.nextCheckAt > 0) "\nNastępne ok. ${Ui.time(store.nextCheckAt)}" else ""
+        return last + detail + next
+    }
+
+    /** Runs one cycle unless one is already running. Safe to call from the UI thread. */
+    fun checkNow() {
+        if (!checking.compareAndSet(false, true)) return
+        val wake = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ikmobile:check")
+            .apply { acquire(3 * 60_000L) }
+        executor.execute {
+            try {
+                cycle()
+            } catch (e: Exception) {
+                store.log("Błąd: ${e.javaClass.simpleName}: ${e.message}")
+            } finally {
+                checking.set(false)
+                main.post {
+                    scheduleNext()
+                    updateNotification()
+                }
+                if (wake.isHeld) wake.release()
+            }
+        }
+    }
+
+    private fun cycle() {
+        // With Profil Zaufany, log in again shortly before the ~1 h session ceiling.
+        val expiry = Session.estimatedExpiry(store)
+        if (expiry > 0 && System.currentTimeMillis() > expiry - Api.PROACTIVE_RELOGIN_LEAD_SECONDS * 1000) {
+            main.post { Relogin.maybeStart(this, "sesja zaraz wygaśnie") { ok -> if (ok) checkNow() } }
+        }
+
+        when (Checker(this).run()) {
+            Outcome.NO_SESSION, Outcome.AUTH_EXPIRED -> main.post { onSessionLost() }
+            else -> {}
+        }
+    }
+
+    private fun onSessionLost() {
+        val started = Relogin.maybeStart(this, "sesja wygasła") { ok -> if (ok) checkNow() }
+        if (!started && !Relogin.running && !store.authNotified) {
+            store.authNotified = true
+            val why = when {
+                !Credentials.has(this) -> "Zaloguj się w aplikacji (mObywatel lub Profil Zaufany)."
+                !store.autoRelogin -> "Automatyczne logowanie jest wyłączone."
+                store.reloginPaused -> "Automatyczne logowanie wstrzymane: ${store.reloginLastError}."
+                else -> "Automatyczne logowanie ponowi próbę o ${Ui.time(store.reloginNextAttemptAt)}."
+            }
+            Notifications.auth(this, "Sesja info-kierowca.pl wygasła", "$why Dotknij, aby się zalogować.")
+        }
+    }
+
+    private fun scheduleNext() {
+        if (!store.monitoringEnabled) return
+        val now = System.currentTimeMillis()
+        val interval = (store.config?.effectivePollIntervalSeconds() ?: Api.DEFAULT_POLL_INTERVAL_SECONDS) * 1000L
+        var at = now + interval
+        val rateLimitedUntil = store.rateLimitUntil * 1000
+        if (rateLimitedUntil > at) at = rateLimitedUntil + 2_000
+        // Come back right after a pending relogin may run, so a lost session costs no extra wait.
+        if (!Session.present() && store.reloginNextAttemptAt in (now + 1)..at) at = store.reloginNextAttemptAt + 1_000
+        store.nextCheckAt = at
+        scheduleAlarm(this, at)
+    }
+
+    companion object {
+        const val ACTION_START = "io.github.lojteek.ikmobile.START"
+        const val ACTION_STOP = "io.github.lojteek.ikmobile.STOP"
+        const val ACTION_CHECK_NOW = "io.github.lojteek.ikmobile.CHECK_NOW"
+
+        @Volatile var instance: MonitorService? = null
+            private set
+
+        fun start(context: Context, action: String = ACTION_START) {
+            context.startForegroundService(Intent(context, MonitorService::class.java).setAction(action))
+        }
+
+        fun stop(context: Context) {
+            if (instance != null) {
+                context.startService(Intent(context, MonitorService::class.java).setAction(ACTION_STOP))
+            } else {
+                Store(context).monitoringEnabled = false
+                cancelAlarm(context)
+            }
+        }
+
+        private fun alarmIntent(context: Context) = PendingIntent.getBroadcast(
+            context, 200, Intent(context, AlarmReceiver::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        fun canScheduleExact(context: Context): Boolean =
+            Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
+        fun scheduleAlarm(context: Context, atMillis: Long) {
+            val am = context.getSystemService(AlarmManager::class.java)
+            if (canScheduleExact(context)) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, alarmIntent(context))
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, alarmIntent(context))
+            }
+        }
+
+        fun cancelAlarm(context: Context) {
+            context.getSystemService(AlarmManager::class.java).cancel(alarmIntent(context))
+        }
+    }
+}
+
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val service = MonitorService.instance
+        if (service != null) {
+            service.checkNow()
+            return
+        }
+        if (!Store(context).monitoringEnabled) return
+        try {
+            MonitorService.start(context, MonitorService.ACTION_CHECK_NOW)
+        } catch (e: Exception) {
+            // Android may refuse to start a foreground service from the background.
+            Notifications.stopped(context, "System zatrzymał sprawdzanie. Otwórz aplikację, aby wznowić.")
+        }
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (!Store(context).monitoringEnabled) return
+        try {
+            MonitorService.start(context)
+        } catch (e: Exception) {
+            Notifications.stopped(context, "Otwórz aplikację, aby wznowić sprawdzanie po restarcie telefonu.")
+        }
+    }
+}
+
+/** Picks Profil Zaufany codes out of incoming SMS. Nothing else is read or kept. */
+class SmsReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
+        val body = messages.joinToString("") { it.messageBody ?: "" }
+        PzSms.extractCode(body)?.let { OtpInbox.add(it) }
+    }
+}

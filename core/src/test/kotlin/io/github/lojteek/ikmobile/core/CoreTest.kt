@@ -1,0 +1,182 @@
+package io.github.lojteek.ikmobile.core
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class CoreTest {
+    private val config = MonitorConfig(
+        organizationIds = listOf(26),
+        category = 5,
+        profileNumber = "12345678901234567890",
+        examTypes = setOf(ExamType.THEORETICAL),
+        currentSlotDate = LocalDate.of(2026, 9, 1),
+        searchStartDate = LocalDate.of(2026, 8, 20),
+    )
+
+    @Test
+    fun searchStartNeverBeforeTwoDaysAhead() {
+        val today = LocalDate.of(2026, 8, 9)
+        assertEquals(LocalDate.of(2026, 8, 11), searchStartDate(null, today))
+        assertEquals(LocalDate.of(2026, 8, 11), searchStartDate(LocalDate.of(2026, 8, 1), today))
+        assertEquals(LocalDate.of(2026, 8, 20), searchStartDate(LocalDate.of(2026, 8, 20), today))
+    }
+
+    @Test
+    fun multiCenterRequestIsPaddedToFive() {
+        val cfg = config.copy(organizationIds = listOf(26, 25))
+        val req = Search.buildRequest(cfg, LocalDate.of(2026, 8, 9), listOf(1, 2, 3, 4, 25, 26, 99), Random(1))
+        assertEquals(Api.MULTI_CENTER_SEARCH_URL, req.url)
+        val ids = req.body.getJSONArray("organizationId")
+        assertEquals(5, ids.length())
+        assertEquals(26, ids.getInt(0))
+        assertEquals(25, ids.getInt(1))
+        assertEquals(5, (0 until 5).map { ids.getInt(it) }.toSet().size)
+        assertEquals("2026-08-20", req.body.getString("startDate"))
+        assertEquals("Pkk", req.body.getString("profileType"))
+    }
+
+    @Test
+    fun singleCenterUsesOneCenterEndpoint() {
+        val req = Search.buildRequest(config, LocalDate.of(2026, 8, 9), listOf(1, 2, 26))
+        assertEquals(Api.ONE_CENTER_SEARCH_URL, req.url)
+        assertEquals(1, req.body.getJSONArray("organizationId").length())
+    }
+
+    @Test
+    fun parsesMultiCenterAndFilters() {
+        val cfg = config.copy(organizationIds = listOf(26, 25), earliestHour = 8, latestHour = 16)
+        val body = """
+            [{"wordId": 26, "wordName": "WORD Test", "examCollectionForDay": [
+                {"examType": "Theoretical", "theoryDateTime": "2026-08-19T10:00:00", "placeTheoryAmount": 1},
+                {"examType": "Theoretical", "theoryDateTime": "2026-08-21T10:00:00", "placeTheoryAmount": 2, "theoryId": "abc"},
+                {"examType": "Theoretical", "theoryDateTime": "2026-08-22T17:00:00", "placeTheoryAmount": 2},
+                {"examType": "Practice", "practiceDateTime": "2026-08-21T09:00:00", "placePracticeAmount": 1},
+                {"examType": "Theoretical", "theoryDateTime": "2026-08-20T08:00:00", "placeTheoryAmount": 3}
+            ]},
+            {"wordId": 999, "wordName": "Padding", "examCollectionForDay": [
+                {"examType": "Theoretical", "theoryDateTime": "2026-08-21T10:00:00", "placeTheoryAmount": 9}
+            ]}]
+        """.trimIndent()
+        val slots = Search.parse(body, cfg, LocalDate.of(2026, 8, 20))
+        assertEquals(listOf("2026-08-20T08:00", "2026-08-21T10:00"), slots.map { it.dateTime.toString() })
+        assertEquals("abc", slots[1].examId)
+        assertEquals(2, slots[1].places)
+    }
+
+    @Test
+    fun parsesOneCenter() {
+        val body = """
+            {"examCollectionForDay": [{"examCollections": [
+                {"examType": "Theoretical", "theoryDateTime": "2026-08-25T12:30:00", "placeTheoryAmount": 4, "organizationName": "WORD Kraków"}
+            ]}]}
+        """.trimIndent()
+        val slots = Search.parse(body, config, LocalDate.of(2026, 8, 20))
+        assertEquals(1, slots.size)
+        assertEquals("WORD Kraków", slots[0].wordName)
+        assertEquals(26, slots[0].wordId)
+        assertTrue(slots[0].isBetterThan(LocalDate.of(2026, 9, 1)))
+        assertTrue(!slots[0].isBetterThan(LocalDate.of(2026, 8, 25)))
+    }
+
+    @Test
+    fun slotJsonRoundTrip() {
+        val s = Slot(26, "WORD X", ExamType.PRACTICE, LocalDateTime.of(2026, 1, 2, 3, 4), null, "7")
+        assertEquals(listOf(s), Slot.listFromJson(Slot.listToJson(listOf(s))))
+    }
+
+    @Test
+    fun quota() {
+        val now = 100_000L
+        val times = (0 until 10).map { now - 3000 + it * 10L }
+        assertEquals(times.first() + 3600 + 5, SearchQuota.localResumeAt(times, now))
+        assertNull(SearchQuota.localResumeAt(times.drop(1), now))
+        assertNull(SearchQuota.localResumeAt(times, now + 4000))
+        val headers = mapOf("Retry-After" to "120", "x-ratelimit-reset" to "${now + 60}")
+        assertEquals(now + 125, SearchQuota.resumeAfter429({ headers[it] }, emptyList(), now))
+        assertEquals(now + 3605, SearchQuota.resumeAfter429({ null }, emptyList(), now))
+        val real = 1_790_000_000L
+        val last = mapOf("x-ratelimit-remaining" to "0", "x-ratelimit-reset" to "${(real + 300) * 1000}")
+        assertEquals(real + 305, SearchQuota.resumeAfterLastAllowed({ last[it] }, real))
+    }
+
+    @Test
+    fun smsCodes() {
+        assertEquals("12345678", PzSms.extractCode("Operacja nr 1 z dnia 14.12.2026 godz. 10:00:00 Logowanie. Kod: 12345678"))
+        assertEquals("87654321", PzSms.extractCode("Profil Zaufany: logowanie, kod 87654321"))
+        assertNull(PzSms.extractCode("Twoja paczka 12345678 czeka"))
+        assertNull(PzSms.extractCode(null))
+    }
+
+    @Test
+    fun urls() {
+        assertTrue(AuthUrls.isPzOrigin("https://pz.gov.pl/dt/login"))
+        assertTrue(AuthUrls.isPzOrigin("https://podmiotyzewnetrzne.login.gov.pl/x"))
+        assertTrue(!AuthUrls.isPzOrigin("https://evilpz.gov.pl/"))
+        assertTrue(!AuthUrls.isPzOrigin("http://pz.gov.pl/"))
+        assertTrue(AuthUrls.isAllowedAuthPage("https://sso.pwpw.pl/"))
+        assertTrue(AuthUrls.isNoProfileAlert("https://pz.gov.pl/ui/au/alert?case=pzip-wk-login-no-profile"))
+        assertEquals("\"a\\\"b\\u003c\"", jsString("a\"b<"))
+    }
+
+    /** A scripted site that walks through the whole Profil Zaufany flow. */
+    private class FakeSite : AuthBrowser {
+        var url = "about:blank"
+        var step = 0
+        val cookies = mutableMapOf("__Secure-PUDOJT" to "old", "__Secure-PUDOJTMD" to "m", "__Host-Http-PUDO-DeviceId" to "d")
+        var typed = mutableMapOf<String, String>()
+        var submittedCode: String? = null
+
+        override fun currentUrl() = url
+        override fun navigate(url: String) { this.url = url }
+        override fun sessionCookies() = cookies.toMap()
+        override fun call(function: String, vararg args: String): String? = when (function) {
+            PzScripts.SELECT_IDENTITY_PROVIDER -> { url = "https://login.gov.pl/"; "clicked" }
+            PzScripts.FORM_STATUS -> if (step >= 1) "ready" else null
+            PzScripts.CLICK_LABEL -> { step = 1; url = "https://pz.gov.pl/dt/login"; "clicked" }
+            PzScripts.SET_CREDENTIAL -> { typed[args[0]] = args[1]; "ready" }
+            PzScripts.SUBMIT_CREDENTIALS -> { step = 2; "submitted" }
+            PzScripts.CHALLENGE_STATUS -> if (step >= 2) "sms" else null
+            PzScripts.SET_OTP -> "ready"
+            PzScripts.SUBMIT_OTP -> {
+                submittedCode = args[0]
+                url = "https://info-kierowca.pl/cases"
+                cookies["__Secure-PUDOJT"] = "new"
+                "submitted"
+            }
+            else -> null
+        }
+    }
+
+    @Test
+    fun profilZaufanyHappyPath() {
+        var now = 1_000_000L
+        val site = FakeSite()
+        val codes = listOf(ReceivedCode("11111111", now - 60_000))
+        val otp = OtpSource { since ->
+            val fresh = if (site.step >= 2) listOf(ReceivedCode("22334455", now)) else emptyList()
+            (codes + fresh).filter { it.receivedAtMillis >= since }
+        }
+        val login = ProfilZaufanyLogin(site, otp, "user", "p\"ss", clock = { now }, sleep = { now += it })
+        val cookies = login.authenticate()
+        assertEquals("new", cookies["__Secure-PUDOJT"])
+        assertEquals("\"22334455\"", site.submittedCode)
+        assertEquals("\"p\\\"ss\"", site.typed["\"password\""])
+        assertEquals(PzState.SUCCESS, login.state)
+    }
+
+    @Test
+    fun profilZaufanyTimesOutWithoutSms() {
+        var now = 0L
+        val site = FakeSite()
+        val login = ProfilZaufanyLogin(site, { emptyList() }, "u", "p", clock = { now }, sleep = { now += it })
+        val e = assertFailsWith<AuthFailure> { login.authenticate() }
+        assertEquals("sms_timeout", e.reason)
+        assertEquals(PzState.WAIT_FOR_SMS, e.state)
+    }
+}

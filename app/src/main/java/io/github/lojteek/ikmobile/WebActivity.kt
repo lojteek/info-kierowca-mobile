@@ -1,0 +1,246 @@
+package io.github.lojteek.ikmobile
+
+import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import io.github.lojteek.ikmobile.Ui.addFull
+import io.github.lojteek.ikmobile.Ui.addWeighted
+import io.github.lojteek.ikmobile.core.Api
+import io.github.lojteek.ikmobile.core.AuthFailure
+import io.github.lojteek.ikmobile.core.AuthUrls
+import io.github.lojteek.ikmobile.core.ProfilZaufanyLogin
+import io.github.lojteek.ikmobile.core.StaticData
+import kotlin.concurrent.thread
+
+/**
+ * The in-app browser. Used to log in (by hand with mObywatel / Profil Zaufany,
+ * or automatically with stored Profil Zaufany credentials) and to open the
+ * reservation page already logged in.
+ */
+class WebActivity : Activity() {
+    private lateinit var store: Store
+    private lateinit var webView: WebView
+    private lateinit var status: TextView
+    private lateinit var progress: ProgressBar
+    private var loginMode = false
+    private var startToken: String? = null
+    private var finishedLogin = false
+    /** Whether the login chain was entered; a token refresh alone must not count as a login. */
+    private var sawAuthPage = false
+    private var autoBrowser: WebViewAuthBrowser? = null
+
+    private val pollLogin = object : Runnable {
+        override fun run() {
+            if (finishedLogin || isFinishing) return
+            val token = Session.accessToken()
+            val fresh = token != startToken && (startToken == null || sawAuthPage)
+            if (Session.present() && fresh && Api.isOwnHost(Uri.parse(webView.url ?: "").host)) {
+                verifyLogin()
+            } else {
+                webView.postDelayed(this, 1500)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = Store(this)
+        loginMode = intent.getStringExtra(EXTRA_MODE) == MODE_LOGIN
+        title = if (loginMode) "Logowanie do info-kierowca.pl" else "info-kierowca.pl"
+
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val bar = Ui.column(this, 8)
+        status = Ui.text(this, "", 13f)
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true }
+        bar.addFull(status)
+        bar.addFull(progress)
+        if (loginMode) {
+            val buttons = Ui.row(this)
+            if (Credentials.has(this)) {
+                buttons.addWeighted(Ui.button(this, "Zaloguj automatycznie (Profil Zaufany)") { startAutoLogin() })
+            }
+            buttons.addWeighted(Ui.button(this, "Od nowa") { webView.loadUrl(Api.LOGIN_URL) }, 0.5f)
+            bar.addFull(buttons)
+        }
+        root.addFull(bar)
+
+        webView = WebView(this)
+        webView.configureForInfoKierowca()
+        webView.webChromeClient = WebChromeClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val uri = request.url
+                if (uri.scheme == "http" || uri.scheme == "https") return false
+                // mObywatel and other apps are opened through intent:// or custom schemes.
+                return try {
+                    val target = if (uri.scheme == "intent") Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, uri)
+                    target.addCategory(Intent.CATEGORY_BROWSABLE)
+                    target.component = null
+                    target.selector = null
+                    startActivity(target)
+                    true
+                } catch (e: ActivityNotFoundException) {
+                    Toast.makeText(this@WebActivity, "Brak aplikacji do otwarcia tego linku", Toast.LENGTH_SHORT).show()
+                    true
+                } catch (e: Exception) {
+                    true
+                }
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                progress.visibility = android.view.View.VISIBLE
+                if (AuthUrls.isAllowedAuthPage(url) && !AuthUrls.isInfoKierowca(url)) sawAuthPage = true
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                progress.visibility = android.view.View.GONE
+                if (!loginMode) status.text = Uri.parse(url ?: "").host ?: ""
+            }
+        }
+        root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+
+        if (loginMode) {
+            startToken = Session.accessToken()
+            status.text = "Zaloguj się przez login.gov.pl (Profil Zaufany lub mObywatel). " +
+                "Po zalogowaniu okno zamknie się samo."
+            webView.loadUrl(intent.getStringExtra(EXTRA_URL) ?: Api.LOGIN_URL)
+            webView.postDelayed(pollLogin, 3000)
+            if (intent.getBooleanExtra(EXTRA_AUTO, false) && Credentials.has(this)) {
+                webView.postDelayed({ startAutoLogin() }, 300)
+            }
+        } else {
+            webView.loadUrl(intent.getStringExtra(EXTRA_URL) ?: Api.RESERVATION_URL)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getStringExtra(EXTRA_MODE) != this.intent.getStringExtra(EXTRA_MODE) ||
+            intent.getStringExtra(EXTRA_URL) != this.intent.getStringExtra(EXTRA_URL)
+        ) {
+            setIntent(intent)
+            recreate()
+        }
+    }
+
+    override fun onDestroy() {
+        autoBrowser?.closed = true
+        webView.removeCallbacks(pollLogin)
+        webView.destroy()
+        super.onDestroy()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (webView.canGoBack()) webView.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    private fun startAutoLogin() {
+        if (autoBrowser != null) return
+        val creds = Credentials.load(this) ?: run {
+            Toast.makeText(this, "Brak zapisanych danych Profilu Zaufanego", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), 1)
+            status.text = "Bez zgody na SMS wpisz kod ręcznie, gdy przyjdzie."
+        }
+        val browser = WebViewAuthBrowser(webView)
+        autoBrowser = browser
+        status.text = "Loguję automatycznie…"
+        thread(name = "pz-visible-login") {
+            try {
+                ProfilZaufanyLogin(
+                    browser, OtpInbox, creds.username, creds.password,
+                    log = { line -> runOnUiThread { if (!finishedLogin) status.text = "Loguję automatycznie… ${line.substringAfter("-> ")}" } },
+                ).authenticate()
+            } catch (e: AuthFailure) {
+                if (e.reason != "browser_closed") {
+                    runOnUiThread {
+                        if (!finishedLogin) status.text = "${ProfilZaufanyLogin.describe(e.reason)}. Możesz dokończyć ręcznie."
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Błąd: ${e.message}. Możesz dokończyć ręcznie." }
+            } finally {
+                runOnUiThread { autoBrowser = null }
+            }
+        }
+    }
+
+    /** Cookies look fresh: confirm with the API, then finish. */
+    private fun verifyLogin() {
+        status.text = "Sprawdzam sesję…"
+        val app = applicationContext
+        thread {
+            val ok = Http.request(app, Api.REFRESH_URL).status in listOf(200, 204)
+            val profiles = if (ok) StaticData.parsePkkProfiles(Http.request(app, Api.PKK_PROFILES_URL).body) else emptyList()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (!ok) {
+                    startToken = Session.accessToken()
+                    status.text = "Sesja jeszcze nieaktywna, czekam…"
+                    webView.postDelayed(pollLogin, 2000)
+                    return@runOnUiThread
+                }
+                finishedLogin = true
+                autoBrowser?.closed = true
+                store.onSuccessfulLogin()
+                store.log("Zalogowano w aplikacji")
+                Notifications.cancelAuth(app)
+                prefillFromProfiles(profiles)
+                MonitorService.instance?.checkNow()
+                Toast.makeText(app, "Zalogowano", Toast.LENGTH_SHORT).show()
+                finish()
+            }
+        }
+    }
+
+    /** First login: fill in the PKK number and category from the account. */
+    private fun prefillFromProfiles(profiles: List<io.github.lojteek.ikmobile.core.PkkProfile>) {
+        val profile = profiles.firstOrNull() ?: return
+        val config = store.config
+        if (config != null && config.profileNumber.isNotBlank()) return
+        val category = StaticData.categoryIdForName(Catalog.categories(this), profile.categoryName) ?: 5
+        store.prefs.edit()
+            .putString("prefill_pkk", profile.pkkNumber)
+            .putInt("prefill_category", category)
+            .apply()
+        if (profiles.size > 1) store.log("Konto ma ${profiles.size} profile PKK — wybierz właściwy w ustawieniach")
+        store.log("Pobrano numer PKK z konta (kat. ${profile.categoryName})")
+    }
+
+    companion object {
+        private const val EXTRA_MODE = "mode"
+        private const val EXTRA_URL = "url"
+        private const val EXTRA_AUTO = "auto"
+        private const val MODE_LOGIN = "login"
+        private const val MODE_BROWSE = "browse"
+
+        fun login(context: Context, auto: Boolean): Intent = Intent(context, WebActivity::class.java)
+            .putExtra(EXTRA_MODE, MODE_LOGIN)
+            .putExtra(EXTRA_AUTO, auto)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+        fun browse(context: Context, url: String): Intent = Intent(context, WebActivity::class.java)
+            .putExtra(EXTRA_MODE, MODE_BROWSE)
+            .putExtra(EXTRA_URL, url)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
+}

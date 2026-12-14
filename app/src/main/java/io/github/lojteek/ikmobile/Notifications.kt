@@ -1,0 +1,124 @@
+package io.github.lojteek.ikmobile
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import io.github.lojteek.ikmobile.core.Api
+import io.github.lojteek.ikmobile.core.Slot
+import io.github.lojteek.ikmobile.core.describe
+
+object Notifications {
+    const val CHANNEL_MONITOR = "monitor"
+    const val CHANNEL_SLOTS = "slots"
+    const val CHANNEL_AUTH = "auth"
+
+    const val ID_MONITOR = 1
+    const val ID_SLOT = 2
+    const val ID_AUTH = 3
+    const val ID_STOPPED = 4
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_MONITOR, "Monitorowanie w tle", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Stałe powiadomienie, gdy aplikacja sprawdza terminy"
+                setShowBadge(false)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_SLOTS, "Wolne terminy", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Znaleziono wcześniejszy termin egzaminu"
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 800)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_AUTH, "Logowanie", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Sesja wygasła lub automatyczne logowanie się nie udało"
+            },
+        )
+    }
+
+    fun canPost(context: Context) =
+        Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun activity(context: Context, requestCode: Int, intent: Intent) =
+        PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    fun openApp(context: Context) =
+        activity(context, 100, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+
+    fun monitor(context: Context, text: String): Notification {
+        val stop = PendingIntent.getService(
+            context, 101, Intent(context, MonitorService::class.java).setAction(MonitorService.ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val check = PendingIntent.getService(
+            context, 102, Intent(context, MonitorService::class.java).setAction(MonitorService.ACTION_CHECK_NOW),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Builder(context, CHANNEL_MONITOR)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Szukam wcześniejszego terminu")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openApp(context))
+            .addAction(Notification.Action.Builder(null, "Sprawdź teraz", check).build())
+            .addAction(Notification.Action.Builder(null, "Zatrzymaj", stop).build())
+            .build()
+    }
+
+    fun slotFound(context: Context, best: Slot, all: List<Slot>) {
+        if (!canPost(context)) return
+        val open = activity(context, 103, WebActivity.browse(context, Api.RESERVATION_URL))
+        val lines = all.take(6).joinToString("\n") { it.describe() } + if (all.size > 6) "\n… i ${all.size - 6} więcej" else ""
+        val n = Notification.Builder(context, CHANNEL_SLOTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Wcześniejszy termin: ${best.describe()}")
+            .setContentText("Dotknij, aby otworzyć rezerwację na info-kierowca.pl")
+            .setStyle(Notification.BigTextStyle().bigText(lines + "\n\nDotknij, aby otworzyć rezerwację."))
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Pokaż w aplikacji", openApp(context)).build())
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(ID_SLOT, n)
+    }
+
+    fun auth(context: Context, title: String, text: String) {
+        if (!canPost(context)) return
+        val login = activity(context, 104, WebActivity.login(context, auto = Credentials.has(context)))
+        val n = Notification.Builder(context, CHANNEL_AUTH)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(login)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(ID_AUTH, n)
+    }
+
+    fun cancelAuth(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ID_AUTH)
+
+    fun stopped(context: Context, text: String) {
+        if (!canPost(context)) return
+        val n = Notification.Builder(context, CHANNEL_AUTH)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Monitorowanie wstrzymane")
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(context))
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(ID_STOPPED, n)
+    }
+}

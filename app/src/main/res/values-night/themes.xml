@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material">
+        <item name="android:colorPrimary">#1E5AA8</item>
+        <item name="android:colorPrimaryDark">#0F2F5C</item>
+        <item name="android:colorAccent">#6FA3E8</item>
+    </style>
+</resources>

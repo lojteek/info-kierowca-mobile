@@ -1,0 +1,198 @@
+package io.github.lojteek.ikmobile
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import io.github.lojteek.ikmobile.core.Category
+import io.github.lojteek.ikmobile.core.ExamType
+import io.github.lojteek.ikmobile.core.MonitorConfig
+import io.github.lojteek.ikmobile.core.Slot
+import io.github.lojteek.ikmobile.core.StaticData
+import io.github.lojteek.ikmobile.core.WordCenter
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.KeyStore
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.util.Date
+import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Settings and status, kept in private SharedPreferences. */
+class Store(context: Context) {
+    val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    var config: MonitorConfig?
+        get() = prefs.getString("config", null)?.let(::decodeConfig)
+        set(value) = prefs.edit().putString("config", value?.let(::encodeConfig)).apply()
+
+    var monitoringEnabled by bool("monitoring_enabled", false)
+    var autoRelogin by bool("auto_relogin", true)
+
+    /** When the current session was obtained (millis), 0 if never. */
+    var sessionCapturedAt by long("session_captured_at", 0L)
+
+    var lastCheckAt by long("last_check_at", 0L)
+    var nextCheckAt by long("next_check_at", 0L)
+    var outcome by string("outcome", "")
+    var message by string("message", "")
+    var hitsJson by string("hits", "")
+    var rateLimitUntil by long("rate_limit_until", 0L) // epoch seconds
+    var lastNotifiedSignature by string("last_notified_signature", "")
+    var authNotified by bool("auth_notified", false)
+
+    var reloginFailures by int("relogin_failures", 0)
+    var reloginNextAttemptAt by long("relogin_next_attempt_at", 0L)
+    var reloginPaused by bool("relogin_paused", false)
+    var reloginLastError by string("relogin_last_error", "")
+
+    var hits: List<Slot>
+        get() = Slot.listFromJson(hitsJson)
+        set(value) { hitsJson = Slot.listToJson(value) }
+
+    var searchTimes: List<Long>
+        get() = prefs.getString("search_times", "")!!.split(',').mapNotNull { it.toLongOrNull() }
+        set(value) = prefs.edit().putString("search_times", value.joinToString(",")).apply()
+
+    fun log(line: String) {
+        val stamp = SimpleDateFormat("dd.MM HH:mm:ss", Locale.US).format(Date())
+        val lines = (listOf("$stamp  $line") + recentLog()).take(60)
+        prefs.edit().putString("log", lines.joinToString("\n")).apply()
+    }
+
+    fun recentLog(): List<String> = prefs.getString("log", "")!!.split('\n').filter { it.isNotBlank() }
+
+    fun onSuccessfulLogin() {
+        sessionCapturedAt = System.currentTimeMillis()
+        reloginFailures = 0
+        reloginNextAttemptAt = 0
+        reloginPaused = false
+        reloginLastError = ""
+        authNotified = false
+    }
+
+    private fun bool(key: String, default: Boolean) = object : kotlin.properties.ReadWriteProperty<Any?, Boolean> {
+        override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = prefs.getBoolean(key, default)
+        override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Boolean) = prefs.edit().putBoolean(key, value).apply()
+    }
+
+    private fun long(key: String, default: Long) = object : kotlin.properties.ReadWriteProperty<Any?, Long> {
+        override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = prefs.getLong(key, default)
+        override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Long) = prefs.edit().putLong(key, value).apply()
+    }
+
+    private fun int(key: String, default: Int) = object : kotlin.properties.ReadWriteProperty<Any?, Int> {
+        override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = prefs.getInt(key, default)
+        override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Int) = prefs.edit().putInt(key, value).apply()
+    }
+
+    private fun string(key: String, default: String) = object : kotlin.properties.ReadWriteProperty<Any?, String> {
+        override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = prefs.getString(key, default) ?: default
+        override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: String) = prefs.edit().putString(key, value).apply()
+    }
+
+    companion object {
+        const val FILE = "ik_state"
+
+        fun encodeConfig(c: MonitorConfig): String = JSONObject()
+            .put("organizationIds", JSONArray(c.organizationIds))
+            .put("category", c.category)
+            .put("profileNumber", c.profileNumber)
+            .put("examTypes", JSONArray(c.examTypes.map { it.apiName }))
+            .put("currentSlotDate", c.currentSlotDate?.toString() ?: "")
+            .put("searchStartDate", c.searchStartDate?.toString() ?: "")
+            .put("earliestHour", c.earliestHour)
+            .put("latestHour", c.latestHour)
+            .put("pollIntervalSeconds", c.pollIntervalSeconds)
+            .toString()
+
+        fun decodeConfig(raw: String): MonitorConfig? = try {
+            val o = JSONObject(raw)
+            val ids = o.getJSONArray("organizationIds")
+            val types = o.getJSONArray("examTypes")
+            MonitorConfig(
+                organizationIds = (0 until ids.length()).map { ids.getInt(it) },
+                category = o.getInt("category"),
+                profileNumber = o.getString("profileNumber"),
+                examTypes = (0 until types.length()).mapNotNull { ExamType.fromApi(types.getString(it)) }.toSet(),
+                currentSlotDate = o.optString("currentSlotDate").takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+                searchStartDate = o.optString("searchStartDate").takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+                earliestHour = o.optInt("earliestHour", 0),
+                latestHour = o.optInt("latestHour", 24),
+                pollIntervalSeconds = o.optInt("pollIntervalSeconds", 420),
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
+
+/** WORD centers and license categories shipped with the app. */
+object Catalog {
+    @Volatile private var centers: List<WordCenter>? = null
+    @Volatile private var categories: List<Category>? = null
+
+    fun centers(context: Context): List<WordCenter> = centers ?: StaticData.parseCenters(
+        context.assets.open("word_centers.json").bufferedReader().use { it.readText() },
+    ).sortedBy { it.name.lowercase() }.also { centers = it }
+
+    fun categories(context: Context): List<Category> = categories ?: StaticData.parseCategories(
+        context.assets.open("categories.json").bufferedReader().use { it.readText() },
+    ).also { categories = it }
+
+    fun centerName(context: Context, id: Int): String = centers(context).firstOrNull { it.id == id }?.name ?: "WORD #$id"
+}
+
+/**
+ * Profil Zaufany login and password, encrypted with a key that never leaves
+ * the Android Keystore.
+ */
+object Credentials {
+    private const val KEY_ALIAS = "ik_pz_credentials"
+    private const val PREF = "pz_credentials"
+
+    data class Pz(val username: String, val password: String)
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build(),
+        )
+        return gen.generateKey()
+    }
+
+    fun save(context: Context, creds: Pz) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val plain = JSONObject().put("u", creds.username).put("p", creds.password).toString().toByteArray()
+        val blob = cipher.iv + cipher.doFinal(plain)
+        Store(context).prefs.edit().putString(PREF, Base64.encodeToString(blob, Base64.NO_WRAP)).apply()
+    }
+
+    fun load(context: Context): Pz? = try {
+        val raw = Store(context).prefs.getString(PREF, null)
+        if (raw == null) null else {
+            val blob = Base64.decode(raw, Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, blob, 0, 12))
+            val o = JSONObject(String(cipher.doFinal(blob, 12, blob.size - 12)))
+            Pz(o.getString("u"), o.getString("p"))
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    fun has(context: Context) = Store(context).prefs.contains(PREF)
+
+    fun clear(context: Context) = Store(context).prefs.edit().remove(PREF).apply()
+}
