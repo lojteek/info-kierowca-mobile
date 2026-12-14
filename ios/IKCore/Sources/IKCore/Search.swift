@@ -158,6 +158,10 @@ public struct PkkProfile: Hashable {
     public let pkkNumber: String
     public let categoryName: String
 
+    public static func valid(_ value: String) -> Bool {
+        value.count == Api.pkkLength && value.utf8.allSatisfy { (48...57).contains($0) }
+    }
+
     public init(pkkNumber: String, categoryName: String) {
         self.pkkNumber = pkkNumber
         self.categoryName = categoryName
@@ -175,44 +179,43 @@ public enum StaticData {
     }
 
     public static func categoryId(forName name: String, in categories: [LicenseCategory]) -> Int? {
-        let wanted = name.replacingOccurrences(of: " ", with: "").uppercased()
-        return categories.first { $0.code.replacingOccurrences(of: " ", with: "").uppercased() == wanted }?.id
+        // The reservation service returns BE, C1E, ... while the catalogue uses B+E, C1+E.
+        func normalized(_ code: String) -> String {
+            code.uppercased().filter { !$0.isWhitespace && $0 != "+" }
+        }
+        let wanted = normalized(name)
+        return categories.first { normalized($0.code) == wanted }?.id
     }
 
-    static let pkkKeys: Set<String> = ["pkknumber", "pkk", "pkkno", "numerpkk", "nrpkk", "profilenumber"]
-    static let categoryKeys: Set<String> = ["categoryname", "category", "categorycode", "kategoria", "drivinglicensecategory"]
-
-    /// Keeps only the PKK number and category of each profile; the endpoint also returns
-    /// PESEL, name and birth date, which this app never stores. Tolerant of the shape:
-    /// a list or a list inside an object, the number as text or as a JSON number.
+    /// Keep a numeric PKK as text before decoding JSON to avoid rounding a 20-digit integer.
     public static func pkkProfiles(_ data: Data) -> [PkkProfile] {
-        var out: [PkkProfile] = []
-        func add(_ pkk: String, _ category: String) {
-            let digits = pkk.filter(\.isNumber)
-            guard digits.count >= 6, !out.contains(where: { $0.pkkNumber == digits }) else { return }
-            out.append(PkkProfile(pkkNumber: digits, categoryName: category.trimmingCharacters(in: .whitespaces)))
-        }
-        // A 20-digit JSON number loses digits in JSONSerialization, so numbers are read from the raw text.
+        let keys = ["pkknumber", "pkk", "pkkno", "numerpkk", "nrpkk", "profilenumber"]
+        let categories = ["categoryname", "category", "categorycode", "kategoria", "drivinglicensecategory"]
+        let pattern = #"("(?i:\#(keys.joined(separator: "|")))"\s*:\s*)([0-9]{20})(?=\s*[,}])"#
         let text = String(decoding: data, as: UTF8.self)
-        let keys = pkkKeys.joined(separator: "|")
-        if let regex = try? NSRegularExpression(pattern: "\"(?i:\(keys))\"\\s*:\\s*\"?([0-9][0-9 ]{5,})\"?") {
-            for m in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-                guard let r = Range(m.range(at: 1), in: text) else { continue }
-                // The category is in the same JSON object: search the text between its braces.
-                let before = text[..<r.lowerBound].lastIndex(of: "{") ?? text.startIndex
-                let after = text[r.upperBound...].firstIndex(of: "}") ?? text.endIndex
-                add(String(text[r]), category(in: String(text[before..<after])))
+            .replacingOccurrences(of: pattern, with: #"$1"$2""#, options: .regularExpression)
+        guard let root = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else { return [] }
+        var profiles: [PkkProfile] = []
+        func visit(_ item: Any) {
+            if let items = item as? [Any] { items.forEach(visit); return }
+            guard let object = item as? [String: Any] else { return }
+            var fields: [String: String] = [:]
+            for (key, value) in object {
+                if let string = value as? String { fields[key.lowercased()] = string }
+            }
+            if let raw = keys.compactMap({ fields[$0] }).first {
+                let digits = raw.filter { !$0.isWhitespace }
+                guard PkkProfile.valid(digits), !profiles.contains(where: { $0.pkkNumber == digits }) else { return }
+                let category = categories.compactMap { fields[$0] }.first ?? ""
+                profiles.append(PkkProfile(pkkNumber: digits, categoryName: category.trimmingCharacters(in: .whitespaces)))
+            } else {
+                for (key, value) in object where ["profiles", "pkkprofiles", "data", "items", "result", "results"].contains(key.lowercased()) {
+                    visit(value)
+                }
             }
         }
-        return out
-    }
-
-    private static func category(in object: String) -> String {
-        let keys = categoryKeys.joined(separator: "|")
-        guard let regex = try? NSRegularExpression(pattern: "\"(?i:\(keys))\"\\s*:\\s*\"([^\"]{1,8})\""),
-              let m = regex.firstMatch(in: object, range: NSRange(object.startIndex..., in: object)),
-              let r = Range(m.range(at: 1), in: object) else { return "" }
-        return String(object[r])
+        visit(root)
+        return profiles
     }
 
     /// The human-readable messages of an error reply such as

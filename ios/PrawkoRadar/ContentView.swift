@@ -718,8 +718,7 @@ struct PkkSheet: View {
     let onPick: (String, Int?) -> Void
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var fetching = false
-    @State private var message: String?
+    @State private var fetchID = 0
 
     private var digits: String { value.filter(\.isNumber) }
     private var wrongLength: Bool { !digits.isEmpty && digits.count != Api.pkkLength }
@@ -740,18 +739,32 @@ struct PkkSheet: View {
                 }
                 Section {
                     Button {
-                        Task { await fetch() }
+                        fetchID += 1
                     } label: {
                         HStack {
                             Label("Pobierz z konta info-kierowca.pl", systemImage: "arrow.down.circle.fill")
                             Spacer()
-                            if fetching { ProgressView() }
+                            if model.fetchingPkk { ProgressView() }
                         }
                     }
-                    .disabled(!model.hasSession || fetching)
+                    .disabled(!model.hasSession || model.fetchingPkk)
                 } footer: {
-                    if let message { Text(message).foregroundStyle(Theme.red) }
-                    else if !model.hasSession { Text("Najpierw połącz konto info-kierowca.pl (zakładka Profil).") }
+                    if !model.hasSession { Text("Najpierw połącz konto info-kierowca.pl (zakładka Profil).") }
+                    else if let message = model.pkkMessage { Text(message) }
+                }
+                if model.hasSession && !model.pkkChoices.isEmpty {
+                    Section("Wybierz profil PKK") {
+                        ForEach(model.pkkChoices, id: \.pkkNumber) { profile in
+                            Button {
+                                pick(profile)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    if !profile.categoryName.isEmpty { Text("Kat. \(profile.categoryName)") }
+                                    Text(profile.pkkNumber).font(.body.monospacedDigit())
+                                }
+                            }
+                        }
+                    }
                 }
             }
             .navigationTitle("Numer PKK")
@@ -763,69 +776,19 @@ struct PkkSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
-    }
-
-    private func fetch() async {
-        fetching = true
-        defer { fetching = false }
-        guard let profile = await PkkFetcher.fetch() else {
-            message = "Nie udało się pobrać numeru PKK (\(PkkFetcher.lastProblem)). Wpisz go ręcznie — jest na info-kierowca.pl w zakładce z profilem kandydata."
-            return
-        }
-        onPick(profile.pkkNumber, StaticData.categoryId(forName: profile.categoryName, in: Catalog.categories))
-        dismiss()
-    }
-}
-
-enum PkkFetcher {
-    /// What went wrong with the last fetch, for the PKK sheet.
-    @MainActor static var lastProblem = ""
-
-    /// PKK number and category from the info-kierowca.pl account (needs a session).
-    @MainActor
-    static func fetch() async -> PkkProfile? { await fetchAll().first }
-
-    /// All PKK profiles of the account. Asks directly first; if the server refuses,
-    /// asks again from inside the logged-in site, the way the site itself does.
-    /// Logs why nothing was found (status, field names and a short, digit-masked
-    /// hint from the reply; never numbers).
-    @MainActor
-    static func fetchAll() async -> [PkkProfile] {
-        if AppModel.shared.isDemo { return [PkkProfile(pkkNumber: "00000000000000000000", categoryName: "B")] }
-        var problems: [String] = []
-        for attempt in 0..<2 {
-            if attempt > 0 { try? await Task.sleep(nanoseconds: 1_500_000_000) }
-            let result: HTTPResult
-            if attempt == 0 { result = await HTTP.request(Api.pkkProfilesURL) } else { result = await PageFetch.get(Api.pkkProfilesURL) }
-            let how = attempt == 0 ? "bezpośrednio" : "przez stronę"
-            if result.status == 200 {
-                let profiles = StaticData.pkkProfiles(result.data)
-                if !profiles.isEmpty {
-                    lastProblem = ""
-                    if attempt > 0 { AppModel.shared.log("Numer PKK pobrany przez stronę info-kierowca.pl") }
-                    return profiles
-                }
-                problems.append("\(how): brak numeru w odpowiedzi \(StaticData.jsonShape(result.data))")
-            } else {
-                let status = result.status.map { "HTTP \($0)" } ?? "brak połączenia"
-                let hint = Self.hint(result.data)
-                problems.append("\(how): \(status)" + (hint.isEmpty ? "" : " „\(hint)”"))
+        .presentationDetents([.medium, .large])
+        .task(id: fetchID) {
+            guard fetchID > 0 else { return }
+            let before = value
+            if let profile = await model.lookupPkk(), !Task.isCancelled, before == value {
+                pick(profile)
             }
         }
-        let problem = problems.joined(separator: "; ")
-        lastProblem = problem
-        AppModel.shared.log("Numer PKK: nie udało się pobrać (\(problem))")
-        return []
     }
 
-    /// First words of an error reply, digits masked, so the log says what the server meant.
-    private static func hint(_ data: Data) -> String {
-        let text = String(decoding: data.prefix(400), as: UTF8.self)
-        let masked = String(text.map { $0.isNumber ? "#" : $0 })
-        let flat = masked.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-        return String(flat.prefix(90))
+    private func pick(_ profile: PkkProfile) {
+        onPick(profile.pkkNumber, StaticData.categoryId(forName: profile.categoryName, in: Catalog.categories))
+        dismiss()
     }
 }
 

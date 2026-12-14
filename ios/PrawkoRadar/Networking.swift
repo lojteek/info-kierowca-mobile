@@ -137,6 +137,7 @@ enum HTTP {
         let generation = CookieJar.generation
         var req = URLRequest(url: url)
         req.httpMethod = method
+        if url == Api.pkkProfilesURL || url == Api.pkkStatusURL { req.timeoutInterval = 10 }
         req.httpShouldHandleCookies = false
         req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")

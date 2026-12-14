@@ -48,8 +48,6 @@ struct PersistedState: Codable {
     /// Signatures of pooled (unverified) slots already notified (optional for older saves).
     var poolNotified: [String]?
     var log: [String] = []
-    var prefillPkk: String?
-    var prefillCategory: Int?
     /// Earlier-than-booked slots seen recently, newest first (optional so older saved state still decodes).
     var caught: [CaughtSlot]?
     /// Set after the first-run setup (nil in older saves: a working config counts as done).
@@ -95,6 +93,11 @@ final class AppModel: ObservableObject {
     private var poolVersion = 0
     private var poolDelivery: Task<Void, Never>?
     private var ownerVersion = 0
+    // Keep unselected profiles only in memory for the current info-kierowca session.
+    private var pkkVersion = 0
+    @Published private(set) var pkkChoices: [PkkProfile] = []
+    @Published private(set) var pkkMessage: String?
+    @Published private(set) var fetchingPkk = false
     @Published private(set) var clearingAccount = false
     @Published var sheet: Sheet?
     @Published var tab: String = "monitoring" { didSet { if !isDemo { state.tab = tab } } }
@@ -140,6 +143,7 @@ final class AppModel: ObservableObject {
         }
         if state.ownerID == uid && (uid != nil || !restoring) { return }
         revision += 1
+        resetPkkLookup()
         ownerVersion += 1
         let version = ownerVersion
         clearingAccount = true
@@ -209,6 +213,7 @@ final class AppModel: ObservableObject {
             updated.caught = []
             updated.previousMatches = []
         }
+        if c.profileNumber != (state.config?.profileNumber ?? "") { resetPkkLookup() }
         updated.config = c
         updated.lastNotifiedSignature = ""
         updated.poolNotified = []
@@ -235,6 +240,7 @@ final class AppModel: ObservableObject {
     var bestSlot: Slot? { available.first { $0.isBetter(than: state.config?.currentSlotDate) } }
 
     func enableDemo() {
+        resetPkkLookup()
         revision += 1
         stopPool()
         isDemo = true
@@ -244,6 +250,7 @@ final class AppModel: ObservableObject {
     }
 
     func disableDemo() {
+        resetPkkLookup()
         revision += 1
         isDemo = false
         if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
@@ -314,6 +321,7 @@ final class AppModel: ObservableObject {
             let present = await CookieJar.hasSession()
             guard owner == ownerVersion else { return }
             hasSession = present
+            if present, state.sessionCapturedAt != nil { prefillIfNeeded() }
             let allowed = await Notifier.isAuthorized()
             guard owner == ownerVersion else { return }
             let changed = notificationsAllowed != allowed
@@ -453,7 +461,60 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func onLoginSuccess(profiles: [PkkProfile]) {
+    private func resetPkkLookup() {
+        pkkVersion += 1
+        fetchingPkk = false
+        pkkChoices = []
+        pkkMessage = nil
+    }
+
+    private func prefillIfNeeded() {
+        guard !isDemo, !fetchingPkk, pkkMessage == nil, !PkkProfile.valid(state.config?.profileNumber ?? "") else { return }
+        let version = pkkVersion
+        Task {
+            guard version == pkkVersion else { return }
+            _ = await lookupPkk(automatic: true)
+        }
+    }
+
+    /// The login sheet can close immediately. A late response cannot overwrite a
+    /// manual edit or a profile belonging to another session.
+    func lookupPkk(automatic: Bool = false) async -> PkkProfile? {
+        guard !fetchingPkk, !clearingAccount, hasSession else { return nil }
+        if isDemo { return PkkProfile(pkkNumber: "00000000000000000000", categoryName: "B") }
+        let version = pkkVersion
+        let generation = CookieJar.generation
+        let category = state.config?.category ?? Self.emptyConfig.category
+        fetchingPkk = true
+        pkkChoices = []
+        pkkMessage = nil
+        defer { if version == pkkVersion { fetchingPkk = false } }
+        let result = await PkkLookup.fetch { url in
+            guard !Task.isCancelled, self.pkkVersion == version, CookieJar.generation == generation else { return (nil, Data()) }
+            let response = await HTTP.request(url)
+            return (response.status, response.data)
+        }
+        guard !Task.isCancelled, pkkVersion == version, generation == CookieJar.generation, hasSession else { return nil }
+        guard result.profiles.count == 1, let profile = result.profiles.first else {
+            pkkChoices = result.profiles
+            pkkMessage = result.profiles.isEmpty ? result.problem : "Wybierz właściwy profil w polu PKK."
+            if result.profiles.isEmpty { log(result.problem) }
+            return nil
+        }
+        guard automatic else { return profile }
+        guard !PkkProfile.valid(state.config?.profileNumber ?? "") else { return nil }
+        let id = StaticData.categoryId(forName: profile.categoryName, in: Catalog.categories)
+        editConfig { config in
+            config.profileNumber = profile.pkkNumber
+            if config.category == category, let id { config.category = id }
+        }
+        pkkMessage = "Pobrano PKK z info-kierowca.pl. Sprawdź numer i kategorię."
+        log("Pobrano PKK z info-kierowca.pl")
+        return profile
+    }
+
+    func onLoginSuccess() {
+        resetPkkLookup()
         state.sessionCapturedAt = Date()
         state.authNotified = false
         hasSession = true
@@ -462,21 +523,13 @@ final class AppModel: ObservableObject {
         log("Zalogowano")
         Notifier.cancel(Notifier.authId)
         if state.monitoring, let captured = state.sessionCapturedAt { Notifier.scheduleSessionReminder(capturedAt: captured) }
-        if let profile = profiles.first, (state.config?.profileNumber ?? "").isEmpty {
-            state.prefillPkk = profile.pkkNumber
-            state.prefillCategory = StaticData.categoryId(forName: profile.categoryName, in: Catalog.categories)
-            if var config = state.config {
-                config.profileNumber = profile.pkkNumber
-                config.category = state.prefillCategory ?? config.category
-                editConfig { $0 = config }
-            }
-            log("Pobrano numer PKK z konta (kat. \(profile.categoryName))")
-        }
+        prefillIfNeeded()
         state.nextCheckAt = nil
         if state.monitoring { Task { await checkNow() } }
     }
 
     func logout() async {
+        resetPkkLookup()
         revision += 1
         state.hits = []
         state.outcome = .noSession
@@ -531,6 +584,7 @@ final class AppModel: ObservableObject {
     }
 
     private func onSessionLost() {
+        resetPkkLookup()
         hasSession = false
         // In the foreground, go straight to the login (it fills in Profil Zaufany by itself).
         if isActive && UIApplication.shared.applicationState == .active {

@@ -15,7 +15,9 @@ public enum Api {
     public static let refreshURL = URL(string: "\(base)/bknd/auth/api/v1/jwt/refresh")!
     public static let multiCenterSearchURL = URL(string: "\(base)/bknd/exam/api/v1/Schedules/user/MultipleCentersExams")!
     public static let oneCenterSearchURL = URL(string: "\(base)/bknd/exam/api/v1/Schedules/user/OneCenterExam")!
-    public static let pkkProfilesURL = URL(string: "\(base)/bknd/status/api/v1/pkk/get_profiles")!
+    // Use the same profiles as the exam booking form. The status service is separate.
+    public static let pkkProfilesURL = URL(string: "\(base)/bknd/exam/api/v1/pkk/get_profiles_for_reservation")!
+    public static let pkkStatusURL = URL(string: "\(base)/bknd/status/api/v1/pkk/get_profiles")!
 
     /// Cookies that together make up a logged-in session.
     public static let sessionCookies: Set<String> = ["__Secure-PUDOJT", "__Secure-PUDOJTMD", "__Host-Http-PUDO-DeviceId"]

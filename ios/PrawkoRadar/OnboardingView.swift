@@ -6,7 +6,6 @@ struct OnboardingView: View {
     @EnvironmentObject private var model: AppModel
     @State private var step: Int
     @State private var sheet: Edit?
-    @State private var fetchedPkk = false
 
     private static let steps = 4
 
@@ -65,8 +64,8 @@ struct OnboardingView: View {
                 }
             }
         }
-        .onChange(of: model.hasSession) { connected in
-            if connected { Task { await prefillFromAccount() } }
+        .onAppear {
+            if model.state.onboarded == nil && !model.isOnboarded { model.state.onboarded = false }
         }
     }
 
@@ -114,8 +113,10 @@ struct OnboardingView: View {
             case 1:
                 next(config.organizationIds.isEmpty ? "Wybierz ośrodek" : "Dalej", enabled: !config.organizationIds.isEmpty) { go(2) }
             case 2:
-                next(config.profileNumber.isEmpty ? "Uzupełnij numer PKK" : "Dalej",
-                     enabled: !config.profileNumber.isEmpty && !config.examTypes.isEmpty) { go(3) }
+                let valid = PkkProfile.valid(config.profileNumber)
+                next(valid ? "Dalej" : "Uzupełnij numer PKK", enabled: !valid || !config.examTypes.isEmpty) {
+                    if valid { go(3) } else { sheet = .pkk }
+                }
             default:
                 next("Włącz radar", icon: "dot.radiowaves.left.and.right") { finish() }
             }
@@ -273,14 +274,13 @@ struct OnboardingView: View {
                              value: config.profileNumber.isEmpty ? "Uzupełnij" : config.profileNumber, warn: config.profileNumber.isEmpty)
                 }
                 .buttonStyle(.plain)
-                Text(fetchedPkk ? "Pobrałem go z Twojego konta info-kierowca.pl — sprawdź, czy się zgadza."
-                     : model.hasSession ? "Znajdziesz go na info-kierowca.pl albo u instruktora."
-                     : "Po połączeniu konta info-kierowca.pl uzupełnię go sam.")
+                Text(model.fetchingPkk ? "Pobieram PKK z info-kierowca.pl…" :
+                    model.pkkMessage ?? (model.hasSession ? "Sprawdź numer PKK i kategorię." :
+                    "Po połączeniu konta info-kierowca.pl spróbuję pobrać numer."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .card(padding: 14)
         }
-        .task { if config.profileNumber.isEmpty && model.hasSession { await prefillFromAccount() } }
     }
 
     private var quickCategories: [LicenseCategory] {
@@ -358,26 +358,6 @@ struct OnboardingView: View {
         guard target >= 0 else { return }
         if target == 1 && model.state.config == nil { model.editConfig { _ in } }
         withAnimation(.easeInOut(duration: 0.25)) { step = min(target, Self.steps - 1) }
-    }
-
-    private func prefillFromAccount() async {
-        guard config.profileNumber.isEmpty else { return }
-        if let pkk = model.state.prefillPkk {
-            model.editConfig { c in
-                c.profileNumber = pkk
-                if let cat = model.state.prefillCategory { c.category = cat }
-            }
-            fetchedPkk = true
-            return
-        }
-        let owner = model.state.ownerID
-        guard let profile = await PkkFetcher.fetch(), !Task.isCancelled,
-              model.state.ownerID == owner, !model.clearingAccount, config.profileNumber.isEmpty else { return }
-        model.editConfig { c in
-            c.profileNumber = profile.pkkNumber
-            if let cat = StaticData.categoryId(forName: profile.categoryName, in: Catalog.categories) { c.category = cat }
-        }
-        fetchedPkk = true
     }
 
     private func finish() {

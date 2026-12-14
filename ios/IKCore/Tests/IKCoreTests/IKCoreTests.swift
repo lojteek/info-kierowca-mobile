@@ -161,12 +161,60 @@ final class IKCoreTests: XCTestCase {
         XCTAssertNil(StaticData.serverMessage(Data("<html>".utf8)))
     }
 
+    @MainActor
+    func testPkkReservationAndFallback() async {
+        let reservation = URL(string: "https://info-kierowca.pl/bknd/exam/api/v1/pkk/get_profiles_for_reservation")!
+        let json = Data(#"[{"pkkNumber":"01234567890123456789","categoryName":"BE"}]"#.utf8)
+        var calls: [URL] = []
+        let first = await PkkLookup.fetch { url in
+            calls.append(url)
+            return (200, json)
+        }
+        XCTAssertEqual(calls, [reservation])
+        XCTAssertEqual(first.profiles.first?.pkkNumber, "01234567890123456789")
+        let categories = StaticData.categories(Data(#"[{"id":7,"code":"B+E","label":"B+E"}]"#.utf8))
+        XCTAssertEqual(StaticData.categoryId(forName: first.profiles[0].categoryName, in: categories), 7)
+        calls.removeAll()
+        let recovered = await PkkLookup.fetch { url in
+            calls.append(url)
+            return url == reservation ? (500, Data()) : (200, json)
+        }
+        XCTAssertEqual(calls, [reservation, Api.pkkStatusURL])
+        XCTAssertEqual(recovered.profiles, first.profiles)
+        XCTAssertTrue(recovered.problem.isEmpty)
+    }
+
+    @MainActor
+    func testPkkServerErrorDoesNotExposeDataOrRepeatUnauthorizedCalls() async {
+        for code in [200, 302, 401, 403, 429, 500] {
+            var attempts = 0
+            let result = await PkkLookup.fetch { _ in
+                attempts += 1
+                return (code, Data((code == 200 ? "[]" : "dane prywatne 12345678901234567890").utf8))
+            }
+            XCTAssertEqual(attempts, code == 500 ? 2 : 1)
+            XCTAssertTrue(result.profiles.isEmpty)
+            XCTAssertFalse(result.problem.isEmpty)
+            XCTAssertFalse(result.problem.contains("prywatne"))
+            XCTAssertFalse(result.problem.contains("123456"))
+            if code == 500 { XCTAssertTrue(result.problem.contains("HTTP 500")) }
+        }
+    }
+
+    func testPkkDoesNotReadErrorPagesOrPartialNumbers() {
+        let json = #"{"profiles":[{"pkkNumber":"0123 4567 8901 2345 6789","x":{},"categoryName":"A2"},{"pkkNumber":"01234567890123456789"},{"pkkNumber":"11111111111111111111","categoryName":"B"},{"pkkNumber":"33333333333333333333x"}]}"#
+        let found = StaticData.pkkProfiles(Data(json.utf8))
+        XCTAssertEqual(found.map(\.pkkNumber), ["01234567890123456789", "11111111111111111111"])
+        XCTAssertEqual(found.map(\.categoryName), ["A2", "B"])
+        XCTAssertTrue(StaticData.pkkProfiles(Data(#"<html>"pkkNumber":"11111111111111111111"</html>"#.utf8)).isEmpty)
+    }
+
     func testPkkProfiles() {
         let json = #"[{"pkkNumber":"12345678901234567890","categoryName":"B","pesel":"x"},{"pkkNumber":""}]"#
         XCTAssertEqual(StaticData.pkkProfiles(Data(json.utf8)), [PkkProfile(pkkNumber: "12345678901234567890", categoryName: "B")])
         let wrapped = #"{"profiles":[{"name":"Jan","PkkNumber":12345678901234567891,"category":"A2"}]}"#
         XCTAssertEqual(StaticData.pkkProfiles(Data(wrapped.utf8)), [PkkProfile(pkkNumber: "12345678901234567891", categoryName: "A2")])
-        XCTAssertEqual(StaticData.pkkProfiles(Data(#"[{"pkk":"1234 5678 9012"}]"#.utf8)), [PkkProfile(pkkNumber: "123456789012", categoryName: "")])
+        XCTAssertTrue(StaticData.pkkProfiles(Data(#"[{"pkk":"1234 5678 9012"}]"#.utf8)).isEmpty)
         XCTAssertEqual(StaticData.pkkProfiles(Data(#"{"error":"unauthorized"}"#.utf8)), [])
         XCTAssertEqual(StaticData.jsonShape(Data(wrapped.utf8)), "{profiles}")
         XCTAssertEqual(StaticData.jsonShape(Data(json.utf8)), "[2×{categoryName,pesel,pkkNumber}]")

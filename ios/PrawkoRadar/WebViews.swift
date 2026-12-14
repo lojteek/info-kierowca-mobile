@@ -181,11 +181,10 @@ struct LoginView: View {
             status = "Sesja jeszcze nieaktywna, czekam…"
             return
         }
-        let profiles = await PkkFetcher.fetchAll()
         guard !Task.isCancelled, !web.isClosed, !model.clearingAccount else { return }
         finished = true
         web.isClosed = true
-        model.onLoginSuccess(profiles: profiles)
+        model.onLoginSuccess()
         dismiss()
     }
 
@@ -240,36 +239,5 @@ struct BrowserView: View {
             }
         }
         .onAppear { if web.webView.url == nil { web.load(url) } }
-    }
-}
-
-/// Runs a GET from inside a hidden web view on info-kierowca.pl, the way the
-/// site itself calls its API: browser cookies, same origin. Used when a direct
-/// request is refused.
-@MainActor
-enum PageFetch {
-    static func get(_ url: URL) async -> HTTPResult {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800), configuration: config)
-        web.customUserAgent = HTTP.userAgent
-        web.load(URLRequest(url: Api.reservationURL))
-        let deadline = Date().addingTimeInterval(20)
-        try? await Task.sleep(nanoseconds: 500_000_000)
-        while web.isLoading && Date() < deadline { try? await Task.sleep(nanoseconds: 250_000_000) }
-        do {
-            let value = try await web.callAsyncJavaScript(
-                """
-                const r = await fetch(path, { credentials: 'include', headers: { 'Accept': 'application/json, text/plain, */*' } });
-                return [r.status, await r.text()];
-                """,
-                arguments: ["path": url.path], in: nil, contentWorld: .defaultClient)
-            if let pair = value as? [Any], let status = pair.first as? NSNumber, let text = pair.last as? String {
-                return HTTPResult(status: status.intValue, data: Data(text.utf8), response: nil)
-            }
-            return HTTPResult(status: nil, data: Data("pusta odpowiedź strony".utf8), response: nil)
-        } catch {
-            return HTTPResult(status: nil, data: Data(error.localizedDescription.utf8), response: nil)
-        }
     }
 }
