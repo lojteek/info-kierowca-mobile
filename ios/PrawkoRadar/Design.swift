@@ -28,6 +28,19 @@ enum Theme {
         ? UIColor(red: 0.12, green: 0.15, blue: 0.25, alpha: 1)
         : UIColor(red: 0.93, green: 0.95, blue: 0.98, alpha: 1) })
 
+    /// Text on mint: deep navy, the same in light and dark.
+    static let ink = Color(red: 0.04, green: 0.08, blue: 0.20)
+    /// Thin card outline, visible mostly in dark mode.
+    static let hairline = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(white: 1, alpha: 0.07)
+        : UIColor(red: 0.12, green: 0.36, blue: 0.85, alpha: 0.08) })
+
+    static func day(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "dd.MM.yyyy"
+        return f.string(from: date)
+    }
+
     static let months = ["STY", "LUT", "MAR", "KWI", "MAJ", "CZE", "LIP", "SIE", "WRZ", "PAŹ", "LIS", "GRU"]
     static let monthsLong = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
                              "września", "października", "listopada", "grudnia"]
@@ -69,13 +82,35 @@ struct CardModifier: ViewModifier {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: .black.opacity(0.06), radius: 12, x: 0, y: 4)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+            .shadow(color: .black.opacity(0.05), radius: 12, x: 0, y: 4)
+    }
+}
+
+/// The big top card: brand glow in a corner, outlined, roomier.
+struct HeroCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(22)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                ZStack {
+                    Theme.card
+                    RadialGradient(colors: [Theme.blue.opacity(0.30), .clear], center: .topTrailing, startRadius: 0, endRadius: 260)
+                    RadialGradient(colors: [Theme.mint.opacity(0.10), .clear], center: .bottomLeading, startRadius: 0, endRadius: 200)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            }
+            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [Theme.blue.opacity(0.45), Theme.hairline], startPoint: .topTrailing, endPoint: .bottomLeading), lineWidth: 1))
+            .shadow(color: Theme.blue.opacity(0.12), radius: 18, x: 0, y: 8)
     }
 }
 
 extension View {
     func card(padding: CGFloat = 16) -> some View { modifier(CardModifier(padding: padding)) }
+    func heroCard() -> some View { modifier(HeroCardModifier()) }
 }
 
 /// Small rounded square with a white symbol, like in the iOS Settings app.
@@ -103,9 +138,9 @@ struct SectionTitle: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.title3.weight(.bold))
+            Text(title.uppercased()).font(.footnote.weight(.bold)).tracking(1).foregroundStyle(.secondary)
             Spacer()
-            if let trailing { Text(trailing).font(.subheadline).foregroundStyle(.secondary) }
+            if let trailing { Text(trailing).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
         }
         .padding(.horizontal, 4)
         .padding(.top, 8)

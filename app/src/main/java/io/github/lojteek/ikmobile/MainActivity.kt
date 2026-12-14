@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private var price: String? = null
     private var buying = false
     private var tick: (() -> Unit)? = null
+    private var subPage: String? = null
 
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "tab") return@OnSharedPreferenceChangeListener
@@ -148,6 +149,7 @@ class MainActivity : Activity() {
     }
 
     private fun select(newTab: String) {
+        if (subPage != null) closeSub()
         if (newTab == tab) {
             scroll.smoothScrollTo(0, 0)
             return
@@ -163,10 +165,11 @@ class MainActivity : Activity() {
         content.removeAllViews()
         tick = null
         if (Demo.active) renderDemoBanner()
-        when (tab) {
-            TAB_SLOTS -> renderSlotsTab()
-            TAB_ACCOUNT -> renderAccountTab()
-            TAB_SETTINGS -> renderSettingsTab()
+        when {
+            subPage == SUB_WHERE_WHEN -> renderWhereWhenScreen()
+            tab == TAB_SLOTS -> renderSlotsTab()
+            tab == TAB_ACCOUNT -> renderAccountTab()
+            tab == TAB_SETTINGS -> renderSettingsTab()
             else -> renderMonitoringTab()
         }
         renderNav()
@@ -210,11 +213,12 @@ class MainActivity : Activity() {
         item(TAB_SETTINGS, R.drawable.ic_settings, "Ustawienia")
     }
 
-    private fun pageTitle(title: String, subtitle: String? = null) {
+    private fun pageTitle(title: String, subtitle: String? = null, eyebrow: String? = "PrawkoRadar") {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(18), dp(4), dp(12))
         }
+        if (eyebrow != null) box.addView(Ui.text(this, eyebrow.uppercase(), 13f, bold = true, color = Palette.BLUE).apply { letterSpacing = 0.1f })
         box.addView(Ui.text(this, title, 30f, bold = true).apply { letterSpacing = -0.01f })
         if (subtitle != null) box.addView(Ui.text(this, subtitle, 14f, color = pal.secondary))
         content.addFull(box)
@@ -226,9 +230,9 @@ class MainActivity : Activity() {
 
     private enum class Mood { WATCHING, ATTENTION, IDLE }
 
-    private fun mood(outcome: Outcome?): Mood {
+    private fun mood(): Mood {
         if (!store.monitoringEnabled) return Mood.IDLE
-        return when (outcome) {
+        return when (Outcome.entries.firstOrNull { it.name == store.outcome }) {
             Outcome.NO_SESSION, Outcome.AUTH_EXPIRED, Outcome.SETUP_INCOMPLETE, Outcome.UNEXPECTED, Outcome.NETWORK_ERROR -> Mood.ATTENTION
             else -> Mood.WATCHING
         }
@@ -237,171 +241,239 @@ class MainActivity : Activity() {
     private fun pollMinutes() = (store.config?.effectivePollIntervalSeconds() ?: Api.DEFAULT_POLL_INTERVAL_SECONDS) / 60
 
     private fun renderMonitoringTab() {
-        pageTitle("Monitoring", ConfigUi.summary(this))
-        renderStatus()
-        bestSlot()?.let { renderFoundBanner(it) }
-        if (!Billing.hasAccess(this)) renderAccessCard(compact = true)
+        pageTitle("Monitoring", eyebrow = "PrawkoRadar")
+        renderNextSlotHero()
+        renderQuickActions()
+        renderRadarStatus()
+        if (!Billing.hasAccess(this)) renderAccessCard(compact = true) else renderAccessRow()
         renderTodo()
-        renderWhereWhen()
-        content.addFull(
-            Ui.text(
-                this,
-                "Radar sprawdza co ${pollMinutes()} min — tyle pozwala info-kierowca.pl bez blokady. Jedno sprawdzenie obejmuje wszystkie Twoje ośrodki.",
-                12f, color = pal.secondary,
-            ).apply { setPadding(dp(6), 0, dp(6), 0) },
-            14,
-        )
     }
 
-    private fun primaryButton(label: String, icon: Int?, enabled: Boolean = true, onClick: () -> Unit) =
-        Ui.pillButton(
-            this, label, icon,
-            Ui.gradient(if (enabled) intArrayOf(Palette.BLUE, Palette.INDIGO) else intArrayOf(Palette.SLATE_LIGHT, Palette.SLATE_LIGHT), dp(16).toFloat()),
-            0xFFFFFFFF.toInt(), onClick,
-        ).apply { if (!enabled) alpha = 0.6f }
+    private fun primaryButton(label: String, icon: Int?, onClick: () -> Unit) =
+        Ui.pillButton(this, label, icon, Ui.gradient(intArrayOf(Palette.BLUE, Palette.INDIGO), dp(16).toFloat()), 0xFFFFFFFF.toInt(), onClick)
 
     private fun secondaryButton(label: String, icon: Int?, onClick: () -> Unit) =
         Ui.pillButton(this, label, icon, Ui.rounded(Palette.alpha(Palette.BLUE, 0.1f), dp(16).toFloat()), Palette.BLUE, onClick)
 
-    /** Radar status: live radar tile, one line of state, countdown bar, one action. */
-    private fun renderStatus() {
-        val outcome = Outcome.entries.firstOrNull { it.name == store.outcome }
-        val mood = mood(outcome)
-        val tile = when (mood) {
-            Mood.WATCHING -> intArrayOf(Palette.BLUE, Palette.INDIGO)
-            Mood.ATTENTION -> intArrayOf(Palette.ORANGE, Palette.RED)
-            Mood.IDLE -> intArrayOf(Palette.SLATE_LIGHT, Palette.SLATE)
-        }
-        val card = Ui.card(this, 18)
-        val top = Ui.row(this)
-        val radarBox = FrameLayout(this).apply {
-            background = Ui.gradient(tile, dp(22).toFloat(), android.graphics.drawable.GradientDrawable.Orientation.TL_BR)
-            setPadding(dp(9), dp(9), dp(9), dp(9))
-            addView(RadarView(this@MainActivity).apply {
-                running = mood == Mood.WATCHING
-                blips = store.caught.take(4).map { c ->
-                    val h = c.slot.signature.hashCode()
-                    ((h and 0xFFFF) % 360).toFloat() to (0.35f + ((h ushr 16) and 0xFF) / 255f * 0.5f)
-                }
-            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        }
-        top.addView(radarBox, LinearLayout.LayoutParams(dp(88), dp(88)))
+    /** The big top card: brand glow, outlined, roomier. */
+    private fun heroCard(): LinearLayout = Ui.column(this, 22).apply {
+        background = GlowCardDrawable(pal.card, dp(30).toFloat(), dp(1).toFloat())
+    }
 
-        val (chipText, chipColor) = when (mood) {
-            Mood.WATCHING -> "Aktywny" to Palette.GREEN
-            Mood.ATTENTION -> "Wymaga uwagi" to Palette.ORANGE
-            Mood.IDLE -> "Wyłączony" to Palette.SLATE_LIGHT
+    private fun heroLabel(trailing: String?): LinearLayout = Ui.row(this).apply {
+        addView(Ui.icon(this@MainActivity, R.drawable.ic_search, pal.secondary, 16), LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(6) })
+        addWeighted(Ui.text(this@MainActivity, "Najbliższy wolny termin", 14f, medium = true, color = pal.secondary))
+        if (trailing != null) {
+            addView(Ui.text(this@MainActivity, trailing, 13f, bold = true, color = pal.ink).apply {
+                background = Ui.rounded(Palette.MINT, dp(50).toFloat())
+                setPadding(dp(11), dp(4), dp(11), dp(4))
+            })
         }
-        val headline = when (mood) {
-            Mood.WATCHING -> "Szukam wcześniejszego terminu"
-            Mood.ATTENTION -> outcome?.label ?: "Wymaga uwagi"
-            Mood.IDLE -> "Radar jest wyłączony"
-        }
-        val detail = when (mood) {
-            Mood.WATCHING -> "Dam znać powiadomieniem, gdy coś złapię."
-            Mood.ATTENTION -> store.message.ifBlank { "Sprawdź połączenie z info-kierowca.pl." }
-            Mood.IDLE -> if (store.lastCheckAt > 0) "Ostatnie sprawdzenie o ${Ui.time(store.lastCheckAt)}." else "Włącz go, a poszukam wcześniejszego terminu."
-        }
-        val texts = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, 0, 0)
-        }
-        val chip = Ui.row(this)
-        chip.addView(View(this).apply { background = Ui.rounded(chipColor, dp(4).toFloat()) }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(6) })
-        chip.addView(Ui.text(this, chipText, 12.5f, bold = true, color = chipColor))
-        texts.addView(chip)
-        texts.addView(Ui.text(this, headline, 17f, bold = true).apply { setPadding(0, dp(4), 0, dp(2)) })
-        texts.addView(Ui.text(this, detail, 14f, color = pal.secondary).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END })
-        top.addWeighted(texts)
-        card.addFull(top)
+    }
 
-        if (mood == Mood.WATCHING) renderCountdown(card)
+    private fun bigText(value: String, sizeSp: Float = 38f) = Ui.text(this, value, sizeSp, bold = true).apply {
+        letterSpacing = -0.02f
+        maxLines = 1
+        setPadding(0, dp(8), 0, dp(2))
+    }
 
-        val problems = store.config?.problems() ?: listOf("Uzupełnij ustawienia")
-        when (mood) {
-            Mood.IDLE -> {
-                card.addFull(primaryButton("Włącz radar", R.drawable.ic_play, enabled = problems.isEmpty()) { toggleMonitoring() }, 16)
-                problems.firstOrNull()?.let { card.addFull(Ui.text(this, it, 13.5f, medium = true, color = Palette.ORANGE).apply { gravity = Gravity.CENTER }, 10) }
-            }
-            Mood.WATCHING -> card.addFull(secondaryButton("Zatrzymaj radar", R.drawable.ic_stop) { toggleMonitoring() }, 16)
-            Mood.ATTENTION -> {
-                val row = Ui.row(this)
-                row.addWeighted(secondaryButton("Zatrzymaj", null) { toggleMonitoring() })
-                row.addSpace(10)
-                row.addWeighted(
-                    if (!Session.present()) primaryButton("Zaloguj ponownie", null) { startActivity(WebActivity.login(this, auto = Credentials.has(this))) }
-                    else primaryButton("Spróbuj teraz", null) { checkNow() },
-                )
-                card.addFull(row, 16)
-            }
+    /** Big card on top: the earliest slot that beats the current booking, or what the radar is doing. */
+    private fun renderNextSlotHero() {
+        val card = heroCard()
+        val best = bestSlot()
+        card.addFull(heroLabel(best?.let { Ui.relative(it.dateTime.toLocalDate()) }))
+        if (best != null) {
+            card.addFull(bigText(bigDate(best)))
+            card.addFull(Ui.text(this, "${shortWordName(best.wordName)} · ${best.examType.label}", 14.5f, color = pal.secondary).apply { maxLines = 1 })
+        } else {
+            card.addFull(bigText(if (store.monitoringEnabled) "Szukam…" else "Radar stoi", 32f))
+            val current = store.config?.currentSlotDate
+            card.addFull(Ui.text(this, if (current != null) "Dam znać o terminie przed ${Ui.date(current)}." else "Dam znać, gdy złapię pasujący termin.", 14.5f, color = pal.secondary))
         }
+        Ui.clickable(card, dp(30).toFloat()) { select(TAB_SLOTS) }
         content.addFull(card, 4)
     }
 
-    /** Thin bar filling up until the next check, with the time left under it. */
-    private fun renderCountdown(card: LinearLayout) {
-        val track = FrameLayout(this).apply { background = Ui.rounded(pal.cardAlt, dp(3).toFloat()) }
-        val fill = View(this).apply { background = Ui.gradient(intArrayOf(Palette.BLUE, Palette.INDIGO), dp(3).toFloat()) }
-        track.addView(fill, FrameLayout.LayoutParams(dp(6), FrameLayout.LayoutParams.MATCH_PARENT))
-        card.addView(track, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)).apply { topMargin = dp(16) })
-        val labels = Ui.row(this).apply { setPadding(0, dp(7), 0, 0) }
-        val left = Ui.text(this, "", 12.5f, medium = true, color = pal.secondary)
-        val last = Ui.text(this, "", 12.5f, medium = true, color = pal.secondary)
-        labels.addWeighted(left)
-        labels.addView(last)
-        card.addFull(labels)
-        val interval = (store.config?.effectivePollIntervalSeconds() ?: Api.DEFAULT_POLL_INTERVAL_SECONDS) * 1000.0
-        tick = {
-            val ms = (store.nextCheckAt - System.currentTimeMillis()).coerceAtLeast(0)
-            val s = ms / 1000
-            left.text = if (s > 0) "Następne sprawdzenie za %d:%02d".format(s / 60, s % 60) else "Sprawdzam teraz…"
-            last.text = if (store.lastCheckAt > 0) "ostatnie ${Ui.time(store.lastCheckAt)}" else ""
-            val progress = (1 - ms / interval).coerceIn(0.0, 1.0)
-            if (track.width > 0) {
-                fill.layoutParams = fill.layoutParams.apply { width = maxOf(dp(6), (track.width * progress).toInt()) }
+    /** Four rounded-square shortcuts under the hero. */
+    private fun renderQuickActions() {
+        val row = Ui.row(this).apply { setPadding(dp(4), 0, dp(4), 0) }
+        val on = store.monitoringEnabled
+        fun action(icon: Int, label: String, primary: Boolean = false, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            val tile = FrameLayout(this@MainActivity).apply {
+                background = if (primary) Ui.gradient(intArrayOf(Palette.BLUE, Palette.INDIGO), dp(22).toFloat(), android.graphics.drawable.GradientDrawable.Orientation.TL_BR)
+                else Ui.rounded(pal.card, dp(22).toFloat(), pal.hairline, maxOf(1, dp(1)))
+                if (primary) elevation = dp(4).toFloat()
+                addView(Ui.icon(this@MainActivity, icon, if (primary) 0xFFFFFFFF.toInt() else Palette.BLUE, 24), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                Ui.clickable(this, dp(22).toFloat(), onClick)
             }
+            addView(tile, LinearLayout.LayoutParams(dp(64), dp(64)))
+            addView(Ui.text(this@MainActivity, label, 13f, medium = true, color = pal.secondary).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
         }
-        track.post { tick?.invoke() }
-        tick?.invoke()
+        row.addWeighted(action(if (on) R.drawable.ic_pause else R.drawable.ic_play, if (on) "Wstrzymaj" else "Włącz", primary = true) { toggleMonitoring() })
+        row.addWeighted(action(R.drawable.ic_refresh, "Sprawdź") { checkNow() })
+        row.addWeighted(action(R.drawable.ic_location, "Ośrodki") { editCenters() })
+        row.addWeighted(action(R.drawable.ic_settings, "Ustaw") { openSub(SUB_WHERE_WHEN) })
+        content.addFull(row, 18)
     }
 
-    /** "Złapałem wcześniejszy termin" strip; opens Terminy. */
-    private fun renderFoundBanner(slot: Slot) {
-        val row = Ui.row(this).apply {
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = Ui.rounded(Palette.alpha(Palette.GREEN, 0.12f), dp(20).toFloat())
+    /** What is watched and when the next check comes, with a countdown ring. */
+    private fun renderRadarStatus() {
+        val config = store.config ?: Store.emptyConfig()
+        val mood = mood()
+        val card = Ui.card(this, 20)
+        val top = Ui.row(this)
+        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        left.addView(Ui.text(this, "Radar obserwuje", 14f, color = pal.secondary))
+        left.addView(Ui.text(this, centersLabel(config.organizationIds.size), 26f, bold = true).apply { letterSpacing = -0.01f; setPadding(0, dp(2), 0, dp(8)) })
+        val (chipText, chipColor) = when (mood) {
+            Mood.WATCHING -> "Aktywny · co ${pollMinutes()} min" to Palette.GREEN
+            Mood.ATTENTION -> "Wymaga uwagi" to Palette.ORANGE
+            Mood.IDLE -> "Wyłączony" to Palette.SLATE_LIGHT
         }
-        row.addView(Ui.iconBadge(this, R.drawable.ic_star, Palette.GREEN, 42))
-        val texts = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), 0, dp(8), 0)
+        val chip = Ui.row(this).apply {
+            background = Ui.rounded(Palette.alpha(chipColor, 0.12f), dp(50).toFloat())
+            setPadding(dp(11), dp(6), dp(12), dp(6))
+            addView(View(this@MainActivity).apply { background = Ui.rounded(chipColor, dp(4).toFloat()) }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(7) })
+            addView(Ui.text(this@MainActivity, chipText, 13f, bold = true))
         }
-        texts.addView(Ui.text(this, "Złapałem wcześniejszy termin", 14.5f, bold = true, color = Palette.GREEN))
-        texts.addView(Ui.text(this, "${slotTitle(slot)} · ${shortWordName(slot.wordName)}", 14f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-        row.addWeighted(texts)
-        row.addView(Ui.icon(this, R.drawable.ic_chevron, Palette.GREEN, 20))
-        Ui.clickable(row, dp(20).toFloat()) { select(TAB_SLOTS) }
-        content.addFull(row, 12)
+        left.addView(chip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        left.addView(Ui.text(this, "Kat. ${ConfigUi.categoryCode(this, config.category)} · ${ConfigUi.examLabel(config.examTypes)}", 13f, color = pal.secondary).apply { setPadding(0, dp(10), 0, 0) })
+        left.addView(Ui.text(this, rangeText(config), 13f, color = pal.secondary).apply { setPadding(0, dp(2), 0, 0) })
+        top.addWeighted(left)
+
+        val ringBox = FrameLayout(this)
+        val ring = RingView(this).apply { track = pal.cardAlt }
+        ringBox.addView(ring, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val center = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        val big = Ui.text(this, "", 22f, bold = true).apply { gravity = Gravity.CENTER }
+        val small = Ui.text(this, "", 11f, color = pal.secondary).apply { gravity = Gravity.CENTER }
+        center.addView(big)
+        center.addView(small)
+        ringBox.addView(center, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        top.addView(ringBox, LinearLayout.LayoutParams(dp(104), dp(104)).apply { leftMargin = dp(12) })
+        card.addFull(top)
+
+        when (mood) {
+            Mood.WATCHING -> {
+                val interval = (store.config?.effectivePollIntervalSeconds() ?: Api.DEFAULT_POLL_INTERVAL_SECONDS) * 1000.0
+                tick = {
+                    val ms = (store.nextCheckAt - System.currentTimeMillis()).coerceAtLeast(0)
+                    val s = ms / 1000
+                    big.text = if (s > 0) "%d:%02d".format(s / 60, s % 60) else "…"
+                    small.text = if (s > 0) "do sprawdz." else "sprawdzam"
+                    ring.progress = (1 - ms / interval).toFloat().coerceIn(0.02f, 1f)
+                }
+                tick?.invoke()
+            }
+            Mood.ATTENTION -> {
+                big.text = "!"
+                big.setTextColor(Palette.ORANGE)
+                card.addFull(Ui.text(this, store.message.ifBlank { "Sprawdź połączenie z info-kierowca.pl." }, 13.5f, medium = true, color = Palette.ORANGE), 14)
+                if (!Session.present()) {
+                    card.addFull(primaryButton("Zaloguj ponownie", R.drawable.ic_login) { startActivity(WebActivity.login(this, auto = Credentials.has(this))) }, 12)
+                }
+            }
+            Mood.IDLE -> {
+                big.text = "—"
+                big.setTextColor(pal.secondary)
+                config.problems().firstOrNull()?.let { problem ->
+                    card.addFull(Ui.text(this, problem, 13.5f, medium = true, color = Palette.ORANGE).apply {
+                        Ui.clickable(this, dp(8).toFloat()) { openSub(SUB_WHERE_WHEN) }
+                    }, 14)
+                }
+            }
+        }
+        content.addFull(card, 18)
+    }
+
+    private fun rangeText(c: io.github.lojteek.ikmobile.core.MonitorConfig): String {
+        val from = c.searchStartDate?.let { "od ${Ui.date(it)}" } ?: "od zaraz"
+        val to = c.currentSlotDate?.let { "przed ${Ui.date(it)}" } ?: "bez limitu"
+        val hours = if (c.earliestHour == 0 && c.latestHour == 24) "" else " · ${c.earliestHour}–${c.latestHour}"
+        return "Szukam $from, $to$hours"
+    }
+
+    /** "Dostęp do radaru · aktywny do …", opens Konto. */
+    private fun renderAccessRow() {
+        if (!Billing.configured && !Demo.active) return
+        val until = Billing.until(this)
+        content.addFull(
+            Ui.card(this, 4).apply {
+                addFull(actionRow(R.drawable.ic_premium, Palette.BLUE, "Dostęp do radaru",
+                    if (until > 0) "aktywny do ${java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(until))}" else "aktywny",
+                    null) { select(TAB_ACCOUNT) })
+            },
+            14,
+        )
+    }
+
+    /** "Gdzie i kiedy" as its own screen (from the Ustaw shortcut). */
+    private fun renderWhereWhenScreen() {
+        val bar = Ui.row(this).apply { setPadding(0, dp(12), 0, dp(4)) }
+        val back = FrameLayout(this).apply {
+            addView(Ui.icon(this@MainActivity, R.drawable.ic_back, pal.text, 24), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            Ui.clickable(this, dp(22).toFloat()) { closeSub() }
+        }
+        bar.addView(back, LinearLayout.LayoutParams(dp(44), dp(44)))
+        bar.addWeighted(Ui.text(this, "Gdzie i kiedy", 22f, bold = true).apply { setPadding(dp(4), 0, 0, 0) })
+        content.addFull(bar)
+        renderWhereWhen()
+        content.addFull(
+            Ui.text(this, "Zmiany zapisują się od razu i obowiązują od następnego sprawdzenia.", 12f, color = pal.secondary)
+                .apply { setPadding(dp(6), 0, dp(6), 0) },
+            12,
+        )
+    }
+
+    private var backCallback: Any? = null
+
+    private fun openSub(name: String) {
+        subPage = name
+        render()
+        scroll.scrollTo(0, 0)
+        if (Build.VERSION.SDK_INT >= 33 && backCallback == null) {
+            val cb = android.window.OnBackInvokedCallback { closeSub() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
+            backCallback = cb
+        }
+    }
+
+    private fun closeSub() {
+        subPage = null
+        if (Build.VERSION.SDK_INT >= 33) {
+            (backCallback as? android.window.OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            backCallback = null
+        }
+        render()
+        scroll.scrollTo(0, 0)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (subPage != null) closeSub() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     private fun clock(slot: Slot) = "%02d:%02d".format(slot.dateTime.hour, slot.dateTime.minute)
 
-    /** "nd. 20 gru, 10:20" */
-    private fun slotTitle(slot: Slot): String {
+    /** "12 sty · 13:15" */
+    private fun bigDate(slot: Slot) = "${slot.dateTime.dayOfMonth} ${Ui.MONTHS[slot.dateTime.monthValue - 1].lowercase()} · ${clock(slot)}"
+
+    /** "śr. 30 grudnia, 08:50" */
+    private fun longDay(slot: Slot): String {
         val d = slot.dateTime
-        return "${Ui.WEEKDAYS_SHORT[d.dayOfWeek.value - 1]} ${d.dayOfMonth} ${Ui.MONTHS[d.monthValue - 1].lowercase()}, ${clock(slot)}"
+        return "${Ui.WEEKDAYS_SHORT[d.dayOfWeek.value - 1]} ${d.dayOfMonth} ${Ui.MONTHS_LONG[d.monthValue - 1]}, ${clock(slot)}"
     }
 
-    /** "Niedziela, 10:20" */
-    private fun dayAndTime(slot: Slot) =
-        "${Ui.WEEKDAYS[slot.dateTime.dayOfWeek.value - 1].replaceFirstChar { it.uppercase() }}, ${clock(slot)}"
-
-    /** "1 miejsce", "3 miejsca", "5 miejsc" */
-    private fun places(n: Int): String = when {
-        n == 1 -> "1 miejsce"
-        n % 10 in 2..4 && n % 100 !in 12..14 -> "$n miejsca"
-        else -> "$n miejsc"
+    private fun plural(n: Int, one: String, few: String, many: String) = when {
+        n == 1 -> "1 $one"
+        n % 10 in 2..4 && n % 100 !in 12..14 -> "$n $few"
+        else -> "$n $many"
     }
+
+    private fun centersLabel(n: Int) = if (n == 0) "Brak ośrodków" else plural(n, "ośrodek", "ośrodki", "ośrodków")
+    private fun places(n: Int) = plural(n, "miejsce", "miejsca", "miejsc")
 
     private fun toggleMonitoring() {
         if (Demo.active) {
@@ -435,7 +507,6 @@ class MainActivity : Activity() {
     /** Where and when to look: edited in place, saved at once. */
     private fun renderWhereWhen() {
         val config = store.config ?: Store.emptyConfig()
-        content.addFull(Ui.sectionTitle(this, "Gdzie i kiedy"), 8)
         val card = Ui.card(this, 4)
         fun add(view: View, last: Boolean = false) {
             card.addFull(view)
@@ -552,85 +623,73 @@ class MainActivity : Activity() {
     // region Terminy
 
     private fun renderSlotsTab() {
-        pageTitle("Terminy", ConfigUi.summary(this))
+        pageTitle("Wolne terminy", eyebrow = "PrawkoRadar")
+        renderCheckedLine()
         val best = bestSlot()
         if (best != null) renderBestSlot(best) else renderNoBest()
         renderCaught()
         renderAvailable()
     }
 
-    private fun renderNoBest() {
-        val card = Ui.card(this, 18)
-        val row = Ui.row(this)
-        row.addView(Ui.softIcon(this, if (store.monitoringEnabled) R.drawable.ic_search else R.drawable.ic_pause, Palette.BLUE, 54))
-        val texts = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, 0, 0)
-        }
-        texts.addView(Ui.text(this, if (store.monitoringEnabled) "Jeszcze nic wcześniejszego" else "Radar jest wyłączony", 17f, bold = true))
-        val current = store.config?.currentSlotDate
-        val detail = when {
-            !store.monitoringEnabled -> "Włącz go w zakładce Monitoring."
-            current != null -> "Szukam terminu przed ${Ui.date(current)}. Dam znać powiadomieniem."
-            else -> "Dam znać powiadomieniem, gdy coś złapię."
-        }
-        texts.addView(Ui.text(this, detail, 14f, color = pal.secondary).apply { setPadding(0, dp(3), 0, 0) })
-        row.addWeighted(texts)
-        card.addFull(row)
-        content.addFull(card, 4)
+    /** "● 3 terminy w 2 ośrodkach · sprawdzono 2 min temu" */
+    private fun renderCheckedLine() {
+        val hits = store.hits
+        val centers = hits.map { it.wordId }.distinct().size
+        val found = if (hits.isEmpty()) "Brak wolnych terminów" else "${plural(hits.size, "termin", "terminy", "terminów")} w ${if (centers == 1) "1 ośrodku" else "$centers ośrodkach"}"
+        val checked = if (store.lastCheckAt > 0) {
+            val m = (System.currentTimeMillis() - store.lastCheckAt) / 60_000
+            " · sprawdzono " + when {
+                m < 1 -> "przed chwilą"
+                m < 60 -> "$m min temu"
+                else -> "o ${Ui.time(store.lastCheckAt)}"
+            }
+        } else ""
+        val row = Ui.row(this).apply { setPadding(dp(4), 0, dp(4), dp(12)) }
+        row.addView(View(this).apply { background = Ui.rounded(if (store.monitoringEnabled) Palette.GREEN else Palette.SLATE_LIGHT, dp(4).toFloat()) },
+            LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) })
+        row.addView(Ui.text(this, found + checked, 14f, color = pal.secondary).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        content.addFull(row)
     }
 
-    private fun iconLine(icon: Int, label: String): LinearLayout = Ui.row(this).apply {
-        setPadding(0, dp(4), 0, 0)
-        addView(Ui.icon(this@MainActivity, icon, pal.secondary, 16), LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(6) })
-        addView(Ui.text(this@MainActivity, label, 14f, color = pal.secondary).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+    private fun renderNoBest() {
+        val card = heroCard()
+        card.addFull(heroLabel(null))
+        card.addFull(bigText(if (store.monitoringEnabled) "Jeszcze nic" else "Radar stoi", 32f))
+        val current = store.config?.currentSlotDate
+        val detail = when {
+            !store.monitoringEnabled -> "Włącz radar, a dam znać o wcześniejszym terminie."
+            current != null -> "Szukam terminu przed ${Ui.date(current)}. Gdy go złapię, dostaniesz powiadomienie."
+            else -> "Gdy złapię pasujący termin, dostaniesz powiadomienie."
+        }
+        card.addFull(Ui.text(this, detail, 14.5f, color = pal.secondary))
+        if (!store.monitoringEnabled) card.addFull(secondaryButton("Przejdź do monitoringu", null) { select(TAB_MONITORING) }, 14)
+        content.addFull(card)
     }
 
     private fun renderBestSlot(slot: Slot) {
-        val card = Ui.card(this, 18)
-        val head = Ui.row(this)
-        head.addWeighted(Ui.text(this, "NAJBLIŻSZY WOLNY TERMIN", 12f, bold = true, color = pal.secondary).apply { letterSpacing = 0.05f })
-        head.addView(Ui.pill(this, null, Ui.relative(slot.dateTime.toLocalDate()), Palette.GREEN))
-        card.addFull(head)
-
+        val card = heroCard()
         val d = slot.dateTime
-        val body = Ui.row(this)
-        val date = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = Ui.rounded(Palette.alpha(Palette.GREEN, 0.12f), dp(20).toFloat())
-            addView(Ui.text(this@MainActivity, d.dayOfMonth.toString(), 32f, bold = true, color = Palette.GREEN).apply { gravity = Gravity.CENTER; includeFontPadding = false })
-            addView(Ui.text(this@MainActivity, Ui.MONTHS[d.monthValue - 1], 12f, bold = true, color = Palette.GREEN).apply { gravity = Gravity.CENTER; letterSpacing = 0.05f })
-        }
-        body.addView(date, LinearLayout.LayoutParams(dp(74), dp(78)))
-        val info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, 0, 0)
-        }
-        info.addView(Ui.text(this, dayAndTime(slot), 19f, bold = true))
-        info.addView(iconLine(R.drawable.ic_location, shortWordName(slot.wordName)))
-        info.addView(iconLine(examIcon(slot.examType), slot.examType.label + (slot.places?.let { " · ${places(it)}" } ?: "")))
-        body.addWeighted(info)
-        card.addFull(body, 16)
+        card.addFull(heroLabel(Ui.relative(d.toLocalDate())))
+        card.addFull(bigText(bigDate(slot)))
+        card.addFull(Ui.text(this, shortWordName(slot.wordName), 19f, bold = true).apply { setPadding(0, dp(6), 0, 0) })
+        card.addFull(
+            Ui.text(
+                this,
+                "${Ui.WEEKDAYS[d.dayOfWeek.value - 1].replaceFirstChar { it.uppercase() }} · ${slot.examType.label}" + (slot.places?.let { " · ${places(it)}" } ?: ""),
+                14f, color = pal.secondary,
+            ),
+        )
         store.config?.currentSlotDate?.let { current ->
             val gain = Ui.daysFromToday(current) - Ui.daysFromToday(d.toLocalDate())
-            if (gain > 0) {
-                card.addFull(
-                    Ui.text(this, "↗  $gain dni wcześniej niż Twój termin (${Ui.date(current)})", 14f, medium = true, color = Palette.GREEN).apply {
-                        background = Ui.rounded(Palette.alpha(Palette.GREEN, 0.1f), dp(14).toFloat())
-                        setPadding(dp(12), dp(10), dp(12), dp(10))
-                    },
-                    16,
-                )
-            }
+            if (gain > 0) card.addFull(Ui.text(this, "↗  $gain dni wcześniej niż Twój termin (${Ui.date(current)})", 14f, bold = true, color = Palette.GREEN), 12)
         }
         card.addFull(
-            Ui.pillButton(this, "Zarezerwuj na info-kierowca.pl", R.drawable.ic_event, Ui.rounded(Palette.GREEN, dp(16).toFloat()), 0xFFFFFFFF.toInt()) {
+            Ui.pillButton(this, "Zarezerwuj na info-kierowca.pl", R.drawable.ic_event, Ui.gradient(intArrayOf(Palette.GREEN, Palette.TEAL), dp(18).toFloat()), 0xFFFFFFFF.toInt()) {
                 startActivity(WebActivity.browse(this, Api.RESERVATION_URL))
             },
             16,
         )
-        content.addFull(card, 4)
+        content.addFull(card)
     }
 
     private fun examIcon(type: ExamType) = if (type == ExamType.PRACTICE) R.drawable.ic_car else R.drawable.ic_book
@@ -644,30 +703,33 @@ class MainActivity : Activity() {
         }
     }
 
-    /** One slot in a list: date square, day and time, subtitle, trailing status. */
+    /** One slot in a list: date tile, WORD name, day and time, trailing status. */
     private fun slotRow(slot: Slot, subtitle: String, trailing: String, active: Boolean, struck: Boolean = false, onClick: (() -> Unit)?): LinearLayout {
         val d = slot.dateTime
         val tint = if (active) Palette.GREEN else Palette.SLATE_LIGHT
-        val row = Ui.row(this).apply { setPadding(dp(10), dp(11), dp(10), dp(11)) }
+        val row = Ui.row(this).apply { setPadding(dp(10), dp(12), dp(10), dp(12)) }
         val date = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = Ui.rounded(Palette.alpha(tint, 0.12f), dp(13).toFloat())
-            addView(Ui.text(this@MainActivity, d.dayOfMonth.toString(), 17f, bold = true, color = tint).apply { gravity = Gravity.CENTER; includeFontPadding = false })
+            background = Ui.rounded(Palette.alpha(tint, 0.13f), dp(15).toFloat())
+            addView(Ui.text(this@MainActivity, d.dayOfMonth.toString(), 18f, bold = true, color = tint).apply { gravity = Gravity.CENTER; includeFontPadding = false })
             addView(Ui.text(this@MainActivity, Ui.MONTHS[d.monthValue - 1], 10f, bold = true, color = tint).apply { gravity = Gravity.CENTER })
         }
-        row.addView(date, LinearLayout.LayoutParams(dp(46), dp(46)))
+        row.addView(date, LinearLayout.LayoutParams(dp(48), dp(48)))
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, dp(8), 0)
         }
-        texts.addView(Ui.text(this, dayAndTime(slot), 15f, medium = true).apply {
+        texts.addView(Ui.text(this, shortWordName(slot.wordName), 15.5f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        texts.addView(Ui.text(this, subtitle, 13f, color = pal.secondary).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             if (struck) paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
         })
-        texts.addView(Ui.text(this, subtitle, 13f, color = pal.secondary).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         row.addWeighted(texts)
         row.addView(Ui.text(this, trailing, 13f, medium = true, color = if (active) Palette.GREEN else pal.secondary))
         if (onClick != null) {
+            row.addView(Ui.icon(this, R.drawable.ic_chevron, pal.tertiary, 18), LinearLayout.LayoutParams(dp(18), dp(18)).apply { leftMargin = dp(4) })
             row.background = Ui.rounded(0, dp(16).toFloat())
             Ui.clickable(row, dp(16).toFloat(), onClick)
         }
@@ -692,18 +754,14 @@ class MainActivity : Activity() {
             val free = c.slot.signature in available
             card.addFull(
                 slotRow(
-                    c.slot, "${shortWordName(c.slot.wordName)} · złapano ${caughtWhen(c.foundAtMillis)}",
+                    c.slot, "${longDay(c.slot)} · złapano ${caughtWhen(c.foundAtMillis)}",
                     if (free) "wolny" else "zajęty", active = free, struck = !free,
                     onClick = if (free) ({ startActivity(WebActivity.browse(this, Api.RESERVATION_URL)) }) else null,
                 ),
             )
-            if (i < shown.size - 1) card.addFull(Ui.divider(this, 70))
+            if (i < shown.size - 1) card.addFull(Ui.divider(this, 72))
         }
         content.addFull(card)
-        content.addFull(
-            Ui.text(this, "Wolne terminy szybko znikają — rezerwuj od razu po powiadomieniu.", 12f, color = pal.secondary)
-                .apply { setPadding(dp(6), dp(8), 0, 0) },
-        )
     }
 
     /** Everything the last search returned, earliest first. */
@@ -716,15 +774,17 @@ class MainActivity : Activity() {
         val shown = hits.take(20)
         shown.forEachIndexed { i, slot ->
             card.addFull(
-                slotRow(
-                    slot,
-                    "${shortWordName(slot.wordName)} · ${slot.examType.label}" + (slot.places?.let { " · ${places(it)}" } ?: ""),
-                    Ui.relative(slot.dateTime.toLocalDate()), active = slot.isBetterThan(current),
-                ) { startActivity(WebActivity.browse(this, Api.RESERVATION_URL)) },
+                slotRow(slot, "${longDay(slot)} · ${slot.examType.label}", Ui.relative(slot.dateTime.toLocalDate()), active = slot.isBetterThan(current)) {
+                    startActivity(WebActivity.browse(this, Api.RESERVATION_URL))
+                },
             )
-            if (i < shown.size - 1) card.addFull(Ui.divider(this, 70))
+            if (i < shown.size - 1) card.addFull(Ui.divider(this, 72))
         }
         content.addFull(card)
+        content.addFull(
+            Ui.text(this, "Wolne terminy szybko znikają — rezerwuj od razu po powiadomieniu.", 12f, color = pal.secondary)
+                .apply { setPadding(dp(6), dp(8), 0, 0) },
+        )
     }
 
     // endregion
@@ -1182,6 +1242,7 @@ class MainActivity : Activity() {
         private const val REQ_NOTIFICATIONS = 1
         private const val REQ_SMS = 2
         const val EXTRA_DEMO = "demo"
+        private const val SUB_WHERE_WHEN = "wherewhen"
         const val EXTRA_SCREEN = "screen"
         const val TAB_SLOTS = "terminy"
         const val TAB_MONITORING = "monitoring"

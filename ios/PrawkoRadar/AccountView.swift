@@ -11,7 +11,7 @@ struct AccountTab: View {
     @State private var error: String?
 
     var body: some View {
-        Page(title: "Konto") {
+        Page(eyebrow: "PrawkoRadar", title: "Konto") {
             profileCard
             AccessCard(compact: false)
             infoKierowcaCard
@@ -316,7 +316,7 @@ struct SettingsTab: View {
     private var interval: Int { (model.state.config?.effectivePollInterval ?? Api.defaultPollInterval) / 60 }
 
     var body: some View {
-        Page(title: "Ustawienia") {
+        Page(eyebrow: "PrawkoRadar", title: "Ustawienia") {
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle(title: "Radar")
                 VStack(spacing: 0) {

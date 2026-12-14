@@ -10,8 +10,10 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -54,6 +56,9 @@ class Palette(night: Boolean) {
     val secondary = if (night) 0xFF98A2B8.toInt() else 0xFF5F6B85.toInt()
     val tertiary = if (night) 0xFF4E5873.toInt() else 0xFFB3BDD1.toInt()
     val divider = if (night) 0xFF222B45.toInt() else 0xFFE6EAF3.toInt()
+    val hairline = if (night) 0x12FFFFFF else 0x141F5BD8
+    /** Text on mint: deep navy in both modes. */
+    val ink = 0xFF0A1433.toInt()
 
     companion object {
         // Brand colors, taken from the logo.
@@ -71,6 +76,70 @@ class Palette(night: Boolean) {
         const val SLATE_LIGHT = 0xFF7385AD.toInt()
 
         fun alpha(color: Int, fraction: Float): Int = (color and 0x00FFFFFF) or ((fraction * 255).toInt() shl 24)
+    }
+}
+
+/** The big top card: card color, brand glow in a corner, thin brand outline. */
+class GlowCardDrawable(private val card: Int, private val radius: Float, private val strokePx: Float) : Drawable() {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val clip = Path()
+    private val rect = RectF()
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        rect.set(b)
+        clip.reset()
+        clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(clip)
+        fill.color = card
+        canvas.drawRect(rect, fill)
+        val r1 = b.width() * 0.75f
+        glow.shader = RadialGradient(b.right.toFloat(), b.top.toFloat(), r1, Palette.alpha(Palette.BLUE, 0.30f), 0, Shader.TileMode.CLAMP)
+        canvas.drawCircle(b.right.toFloat(), b.top.toFloat(), r1, glow)
+        val r2 = b.width() * 0.6f
+        glow.shader = RadialGradient(b.left.toFloat(), b.bottom.toFloat(), r2, Palette.alpha(Palette.MINT, 0.10f), 0, Shader.TileMode.CLAMP)
+        canvas.drawCircle(b.left.toFloat(), b.bottom.toFloat(), r2, glow)
+        canvas.restore()
+        val half = strokePx / 2
+        rect.inset(half, half)
+        stroke.strokeWidth = strokePx
+        stroke.shader = LinearGradient(b.right.toFloat(), b.top.toFloat(), b.left.toFloat(), b.bottom.toFloat(),
+            Palette.alpha(Palette.BLUE, 0.45f), Palette.alpha(Palette.BLUE, 0.06f), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius - half, radius - half, stroke)
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
+/** Ring that fills up until the next check; text drawn by the caller on top. */
+class RingView(context: Context) : View(context) {
+    var progress = 0f
+        set(value) { field = value; invalidate() }
+    var track = 0
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val oval = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        val w = 10f * resources.displayMetrics.density
+        oval.set(w / 2, w / 2, width - w / 2, height - w / 2)
+        paint.strokeWidth = w
+        paint.shader = null
+        paint.color = track
+        canvas.drawArc(oval, 0f, 360f, false, paint)
+        if (progress > 0f) {
+            paint.shader = SweepGradient(width / 2f, height / 2f,
+                intArrayOf(Palette.BLUE, Palette.INDIGO, Palette.MINT, Palette.BLUE), null).apply {
+                setLocalMatrix(android.graphics.Matrix().apply { setRotate(-90f, width / 2f, height / 2f) })
+            }
+            canvas.drawArc(oval, -90f, 360f * progress.coerceIn(0f, 1f), false, paint)
+        }
     }
 }
 
@@ -250,7 +319,7 @@ object Ui {
     }
 
     fun card(context: Context, paddingDp: Int = 16): LinearLayout = column(context, paddingDp).apply {
-        background = rounded(palette(context).card, dp(context, 22).toFloat())
+        background = rounded(palette(context).card, dp(context, 24).toFloat(), palette(context).hairline, maxOf(1, dp(context, 1)))
         elevation = dp(context, 1).toFloat()
         outlineAmbientShadowColorCompat(this)
     }
@@ -326,9 +395,9 @@ object Ui {
     }
 
     fun sectionTitle(context: Context, title: String, trailing: String? = null): LinearLayout = row(context).apply {
-        setPadding(dp(context, 4), dp(context, 14), dp(context, 4), dp(context, 8))
-        addWeighted(text(context, title, 20f, bold = true))
-        if (trailing != null) addView(text(context, trailing, 14f, color = palette(context).secondary))
+        setPadding(dp(context, 4), dp(context, 16), dp(context, 4), dp(context, 8))
+        addWeighted(text(context, title.uppercase(), 13f, bold = true, color = palette(context).secondary).apply { letterSpacing = 0.08f })
+        if (trailing != null) addView(text(context, trailing, 14f, medium = true, color = palette(context).secondary))
     }
 
     /** Full-width capsule button. */
