@@ -647,30 +647,46 @@ enum PkkFetcher {
     @MainActor
     static func fetch() async -> PkkProfile? { await fetchAll().first }
 
-    /// All PKK profiles of the account. Tries twice: right after logging in the
-    /// endpoint sometimes is not ready yet. Logs why nothing was found (status and
-    /// field names only, never values).
+    /// All PKK profiles of the account. Asks directly first; if the server refuses,
+    /// asks again from inside the logged-in site, the way the site itself does.
+    /// Logs why nothing was found (status, field names and a short, digit-masked
+    /// hint from the reply; never numbers).
     @MainActor
     static func fetchAll() async -> [PkkProfile] {
         if AppModel.shared.isDemo { return [PkkProfile(pkkNumber: "00000000000000000000", categoryName: "B")] }
-        var problem = ""
+        var problems: [String] = []
         for attempt in 0..<2 {
-            if attempt > 0 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
-            let result = await HTTP.request(Api.pkkProfilesURL)
+            if attempt > 0 { try? await Task.sleep(nanoseconds: 1_500_000_000) }
+            let result: HTTPResult
+            if attempt == 0 { result = await HTTP.request(Api.pkkProfilesURL) } else { result = await PageFetch.get(Api.pkkProfilesURL) }
+            let how = attempt == 0 ? "bezpośrednio" : "przez stronę"
             if result.status == 200 {
                 let profiles = StaticData.pkkProfiles(result.data)
                 if !profiles.isEmpty {
                     lastProblem = ""
+                    if attempt > 0 { AppModel.shared.log("Numer PKK pobrany przez stronę info-kierowca.pl") }
                     return profiles
                 }
-                problem = "brak numeru w odpowiedzi \(StaticData.jsonShape(result.data))"
+                problems.append("\(how): brak numeru w odpowiedzi \(StaticData.jsonShape(result.data))")
             } else {
-                problem = result.status.map { "HTTP \($0)" } ?? "brak połączenia"
+                let status = result.status.map { "HTTP \($0)" } ?? "brak połączenia"
+                let hint = Self.hint(result.data)
+                problems.append("\(how): \(status)" + (hint.isEmpty ? "" : " „\(hint)”"))
             }
         }
+        let problem = problems.joined(separator: "; ")
         lastProblem = problem
         AppModel.shared.log("Numer PKK: nie udało się pobrać (\(problem))")
         return []
+    }
+
+    /// First words of an error reply, digits masked, so the log says what the server meant.
+    private static func hint(_ data: Data) -> String {
+        let text = String(decoding: data.prefix(400), as: UTF8.self)
+        let masked = String(text.map { $0.isNumber ? "#" : $0 })
+        let flat = masked.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        return String(flat.prefix(90))
     }
 }
 
