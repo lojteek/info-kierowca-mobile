@@ -101,7 +101,7 @@ private struct HeroCard: View {
 
     private var colors: [Color] {
         switch mood {
-        case .found: return [Theme.green, Theme.teal]
+        case .found: return [Theme.blue, Theme.indigo]
         case .watching: return [Theme.blue, Theme.indigo]
         case .attention: return [Theme.orange, Theme.red]
         case .idle: return [Theme.slate, Theme.slateLight]
@@ -154,13 +154,14 @@ private struct HeroCard: View {
             HStack(alignment: .center, spacing: 14) {
                 Image(systemName: icon)
                     .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(mood == .found ? Theme.indigo : .white)
                     .frame(width: 54, height: 54)
-                    .background(.white.opacity(0.2), in: Circle())
+                    .background(mood == .found ? Theme.mint : .white.opacity(0.2), in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
                     Text(eyebrow.uppercased())
                         .font(.caption.weight(.bold))
                         .tracking(0.8)
-                        .opacity(0.85)
+                        .foregroundStyle(mood == .found ? Theme.mint : .white.opacity(0.85))
                     Text(title)
                         .font(.system(.title2, design: .rounded).weight(.bold))
                         .lineLimit(2)
@@ -238,9 +239,9 @@ private struct QuickActions: View {
         HStack(spacing: 12) {
             tile("arrow.triangle.2.circlepath", "Sprawdź", Theme.blue) { Task { await model.checkNow() } }
                 .disabled(model.checking)
-            tile("calendar.badge.plus", "Rezerwacja", Theme.green) { model.sheet = .reservation }
+            tile("calendar.badge.plus", "Rezerwacja", Theme.blue) { model.sheet = .reservation }
             tile(model.hasSession ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.plus",
-                 model.hasSession ? "Konto" : "Zaloguj", Theme.indigo) {
+                 model.hasSession ? "Konto" : "Zaloguj", Theme.blue) {
                 model.sheet = .login(auto: false)
             }
         }
@@ -332,20 +333,20 @@ private struct TodoCard: View {
                              detail: problems.joined(separator: ", "), action: { model.showSettings = true }))
         }
         if !model.hasSession {
-            list.append(Item(id: "login", icon: "person.badge.key.fill", color: Theme.indigo, title: "Zaloguj się",
+            list.append(Item(id: "login", icon: "person.badge.key.fill", color: Theme.blue, title: "Zaloguj się",
                              detail: "Przez login.gov.pl — Profil Zaufany lub mObywatel",
                              action: { model.sheet = .login(auto: Keychain.hasCredentials) }))
         }
         if !model.notificationsAllowed {
-            list.append(Item(id: "notify", icon: "bell.badge.fill", color: Theme.red, title: "Włącz powiadomienia",
+            list.append(Item(id: "notify", icon: "bell.badge.fill", color: Theme.blue, title: "Włącz powiadomienia",
                              detail: "Inaczej nie dowiesz się o wolnym terminie", action: openSettings))
         }
         if UIApplication.shared.backgroundRefreshStatus != .available && !model.isDemo {
-            list.append(Item(id: "bg", icon: "arrow.triangle.2.circlepath", color: Theme.orange, title: "Odświeżanie w tle",
+            list.append(Item(id: "bg", icon: "arrow.triangle.2.circlepath", color: Theme.blue, title: "Odświeżanie w tle",
                              detail: "Włącz je dla aplikacji w Ustawieniach iPhone'a", action: openSettings))
         }
         if !model.hasSession && !model.isDemo {
-            list.append(Item(id: "demo", icon: "play.rectangle.fill", color: Theme.slate, title: "Zobacz przykład",
+            list.append(Item(id: "demo", icon: "play.rectangle.fill", color: Theme.blue, title: "Zobacz przykład",
                              detail: "Tryb demonstracyjny z przykładowymi danymi", action: { model.enableDemo() }))
         }
         return list
@@ -531,11 +532,11 @@ private struct WatchCard: View {
                         }
                     }
                     Divider()
-                    row("calendar", Theme.red, "Obecny termin", config.currentSlotDate?.display ?? "brak — każdy pasujący")
-                    row("calendar.badge.clock", Theme.orange, "Szukam od",
+                    row("calendar", Theme.blue, "Obecny termin", config.currentSlotDate?.display ?? "brak — każdy pasujący")
+                    row("calendar.badge.clock", Theme.blue, "Szukam od",
                         searchStartDate(config.searchStartDate, today: LocalDay.today()).display)
-                    row("clock", Theme.indigo, "Godziny", "\(config.earliestHour):00 – \(config.latestHour):00")
-                    row(config.examTypes.contains(.practice) ? "car.fill" : "book.fill", Theme.green, "Egzamin",
+                    row("clock", Theme.blue, "Godziny", "\(config.earliestHour):00 – \(config.latestHour):00")
+                    row(config.examTypes.contains(.practice) ? "car.fill" : "book.fill", Theme.blue, "Egzamin",
                         config.examTypes.map(\.label).sorted().joined(separator: " i "))
                 }
                 .card()

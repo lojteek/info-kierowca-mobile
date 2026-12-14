@@ -80,12 +80,12 @@ class SettingsActivity : Activity() {
             background = Ui.rounded(pal.cardAlt, dp(14).toFloat())
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
-        exam.addFull(labeled(R.drawable.ic_car, Palette.TEAL, "Kategoria", category), 14)
+        exam.addFull(labeled(R.drawable.ic_car, Palette.BLUE, "Kategoria", category), 14)
         exam.addFull(Ui.divider(this), 14)
         theory = switch(config?.examTypes?.contains(ExamType.THEORETICAL) ?: true)
         practice = switch(config?.examTypes?.contains(ExamType.PRACTICE) ?: false)
-        exam.addFull(switchRow(R.drawable.ic_book, Palette.ORANGE, "Egzamin teoretyczny", theory), 6)
-        exam.addFull(switchRow(R.drawable.ic_car, Palette.GREEN, "Egzamin praktyczny", practice))
+        exam.addFull(switchRow(R.drawable.ic_book, Palette.BLUE, "Egzamin teoretyczny", theory), 6)
+        exam.addFull(switchRow(R.drawable.ic_car, Palette.BLUE, "Egzamin praktyczny", practice))
         c.addFull(exam)
 
         // Centers.
@@ -104,10 +104,10 @@ class SettingsActivity : Activity() {
         currentSlotDate = config?.currentSlotDate
         searchStartDate = config?.searchStartDate
         currentDateButton = dateValue { pickDate(currentSlotDate) { currentSlotDate = it; updateDateButtons() } }
-        dates.addFull(dateRow(R.drawable.ic_event, Palette.RED, "Obecny termin", currentDateButton) { currentSlotDate = null; updateDateButtons() })
+        dates.addFull(dateRow(R.drawable.ic_event, Palette.BLUE, "Obecny termin", currentDateButton) { currentSlotDate = null; updateDateButtons() })
         dates.addFull(hint("Powiadomię tylko o wcześniejszych. Puste = każdy pasujący termin."))
         startDateButton = dateValue { pickDate(searchStartDate) { searchStartDate = it; updateDateButtons() } }
-        dates.addFull(dateRow(R.drawable.ic_calendar, Palette.INDIGO, "Szukaj od", startDateButton) { searchStartDate = null; updateDateButtons() }, 10)
+        dates.addFull(dateRow(R.drawable.ic_calendar, Palette.BLUE, "Szukaj od", startDateButton) { searchStartDate = null; updateDateButtons() }, 10)
         dates.addFull(hint("Opcjonalnie; serwis pozwala szukać od pojutrza."))
         updateDateButtons()
         dates.addFull(Ui.divider(this), 12)
@@ -118,9 +118,9 @@ class SettingsActivity : Activity() {
         hours.addWeighted(hourFrom)
         hours.addView(Ui.text(this, "–", 18f, bold = true, color = pal.secondary).apply { setPadding(dp(10), 0, dp(10), 0) })
         hours.addWeighted(hourTo)
-        dates.addFull(labeled(R.drawable.ic_schedule, Palette.AMBER, "Godziny egzaminu (od – do)", hours), 12)
+        dates.addFull(labeled(R.drawable.ic_schedule, Palette.BLUE, "Godziny egzaminu (od – do)", hours), 12)
         interval = numberField(((config?.pollIntervalSeconds ?: Api.DEFAULT_POLL_INTERVAL_SECONDS) / 60).toString())
-        dates.addFull(labeled(R.drawable.ic_timer, Palette.SLATE, "Sprawdzaj co (minut, 5–30)", interval), 12)
+        dates.addFull(labeled(R.drawable.ic_timer, Palette.BLUE, "Sprawdzaj co (minut, 5–30)", interval), 12)
         dates.addFull(hint("Serwis pozwala na ok. 10 wyszukiwań na godzinę."))
         c.addFull(dates)
 
@@ -141,7 +141,7 @@ class SettingsActivity : Activity() {
             ).apply { setPadding(0, 0, 0, dp(10)) },
         )
         autoRelogin = switch(store.autoRelogin)
-        pz.addFull(switchRow(R.drawable.ic_key, Palette.INDIGO, "Loguj automatycznie", autoRelogin))
+        pz.addFull(switchRow(R.drawable.ic_key, Palette.BLUE, "Loguj automatycznie", autoRelogin))
         pzState = Ui.text(this, "", 13f, medium = true)
         pz.addFull(pzState, 8)
         pzUser = field("Login lub e-mail Profilu Zaufanego", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)

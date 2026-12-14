@@ -45,24 +45,28 @@ class App : Application() {
 
 /** Colors for light and dark mode. */
 class Palette(night: Boolean) {
-    val background = if (night) 0xFF0B1220.toInt() else 0xFFF2F4F8.toInt()
-    val card = if (night) 0xFF161F30.toInt() else 0xFFFFFFFF.toInt()
-    val cardAlt = if (night) 0xFF1F2A3E.toInt() else 0xFFF1F4F9.toInt()
+    val background = if (night) 0xFF0A0F21.toInt() else 0xFFF4F6FB.toInt()
+    val card = if (night) 0xFF141B2E.toInt() else 0xFFFFFFFF.toInt()
+    val cardAlt = if (night) 0xFF1E2640.toInt() else 0xFFEEF2FA.toInt()
     val text = if (night) 0xFFF1F4FA.toInt() else 0xFF101828.toInt()
-    val secondary = if (night) 0xFF98A2B3.toInt() else 0xFF667085.toInt()
-    val tertiary = if (night) 0xFF5B6578.toInt() else 0xFFB4BCCB.toInt()
-    val divider = if (night) 0xFF243047.toInt() else 0xFFE8ECF2.toInt()
+    val secondary = if (night) 0xFF98A2B8.toInt() else 0xFF5F6B85.toInt()
+    val tertiary = if (night) 0xFF4E5873.toInt() else 0xFFB3BDD1.toInt()
+    val divider = if (night) 0xFF222B45.toInt() else 0xFFE6EAF3.toInt()
 
     companion object {
-        const val BLUE = 0xFF215CD9.toInt()
-        const val INDIGO = 0xFF4A40D9.toInt()
-        const val GREEN = 0xFF0D9E6E.toInt()
-        const val TEAL = 0xFF12B59E.toInt()
-        const val ORANGE = 0xFFF5851A.toInt()
-        const val AMBER = 0xFFFAB529.toInt()
-        const val RED = 0xFFE6433D.toInt()
-        const val SLATE = 0xFF546685.toInt()
-        const val SLATE_LIGHT = 0xFF8091AD.toInt()
+        // Brand colors, taken from the logo.
+        const val BLUE = 0xFF1F5BD8.toInt()
+        const val INDIGO = 0xFF4338CA.toInt()
+        const val MINT = 0xFF34E0A1.toInt()   // the radar blip
+        // Status colors, used sparingly.
+        const val GREEN = 0xFF0E9F6E.toInt()  // found / free
+        const val TEAL = 0xFF13B88A.toInt()
+        const val ORANGE = 0xFFED7320.toInt() // needs attention
+        const val AMBER = 0xFFF5B021.toInt()
+        const val RED = 0xFFDB383D.toInt()    // errors, destructive
+        // Neutrals with a hint of the brand blue.
+        const val SLATE = 0xFF475A85.toInt()
+        const val SLATE_LIGHT = 0xFF7385AD.toInt()
 
         fun alpha(color: Int, fraction: Float): Int = (color and 0x00FFFFFF) or ((fraction * 255).toInt() shl 24)
     }
@@ -266,9 +270,9 @@ object Ui {
     fun iconBadge(context: Context, res: Int, color: Int, sizeDp: Int = 32): FrameLayout = FrameLayout(context).apply {
         val size = dp(context, sizeDp)
         background = gradient(
-            intArrayOf(Palette.alpha(color, 0.82f), color),
+            if (color == Palette.BLUE) intArrayOf(Palette.BLUE, Palette.INDIGO) else intArrayOf(Palette.alpha(color, 0.82f), color),
             size * 0.28f,
-            GradientDrawable.Orientation.TOP_BOTTOM,
+            GradientDrawable.Orientation.TL_BR,
         )
         val inner = (sizeDp * 0.58f).toInt()
         addView(icon(context, res, 0xFFFFFFFF.toInt(), inner), FrameLayout.LayoutParams(dp(context, inner), dp(context, inner), Gravity.CENTER))
@@ -300,14 +304,14 @@ object Ui {
         val p = palette(context)
         orientation = LinearLayout.VERTICAL
         val r = dp(context, 12).toFloat()
-        background = rounded(p.cardAlt, r, if (highlighted) Palette.alpha(Palette.GREEN, 0.5f) else p.divider, dp(context, 1))
+        background = rounded(p.cardAlt, r, if (highlighted) Palette.alpha(Palette.BLUE, 0.35f) else p.divider, dp(context, 1))
         clipToOutline = true
         val month = text(context, MONTHS[d.monthValue - 1], 11f, bold = true, color = 0xFFFFFFFF.toInt()).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.06f
             setPadding(0, dp(context, 3), 0, dp(context, 3))
             background = GradientDrawable().apply {
-                setColor(if (highlighted) Palette.GREEN else Palette.SLATE_LIGHT)
+                setColor(if (highlighted) Palette.BLUE else Palette.SLATE_LIGHT)
                 cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
         }

@@ -69,7 +69,7 @@ class WebActivity : Activity() {
         root.addFull(Ui.topBar(this, if (loginMode) "Logowanie" else "Rezerwacja", "info-kierowca.pl", back = true))
         val bar = Ui.card(this, 14)
         val statusRow = Ui.row(this).apply { gravity = android.view.Gravity.TOP }
-        statusRow.addView(Ui.iconBadge(this, if (loginMode) R.drawable.ic_shield else R.drawable.ic_calendar, if (loginMode) Palette.BLUE else Palette.GREEN, 36))
+        statusRow.addView(Ui.iconBadge(this, if (loginMode) R.drawable.ic_shield else R.drawable.ic_calendar, Palette.BLUE, 36))
         status = Ui.text(this, "", 14f, color = pal.text)
         statusRow.addWeighted(status)
         (status.layoutParams as LinearLayout.LayoutParams).leftMargin = Ui.dp(this, 12)

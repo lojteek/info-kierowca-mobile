@@ -38,7 +38,7 @@ struct SettingsView: View {
                     Task { await fetchProfiles() }
                 } label: {
                     HStack(spacing: 12) {
-                        IconBadge(systemName: "arrow.down.circle.fill", color: Theme.indigo)
+                        IconBadge(systemName: "arrow.down.circle.fill", color: Theme.blue)
                         Text("Pobierz PKK i kategorię z konta")
                         Spacer()
                         if fetching { ProgressView() }
@@ -48,10 +48,10 @@ struct SettingsView: View {
                 Picker(selection: $category) {
                     ForEach(Catalog.categories) { Text($0.label).tag($0.id) }
                 } label: {
-                    RowLabel("Kategoria", icon: "car.fill", color: Theme.teal)
+                    RowLabel("Kategoria", icon: "car.fill", color: Theme.blue)
                 }
-                Toggle(isOn: $theory) { RowLabel("Egzamin teoretyczny", icon: "book.fill", color: Theme.orange) }
-                Toggle(isOn: $practice) { RowLabel("Egzamin praktyczny", icon: "steeringwheel", color: Theme.green) }
+                Toggle(isOn: $theory) { RowLabel("Egzamin teoretyczny", icon: "book.fill", color: Theme.blue) }
+                Toggle(isOn: $practice) { RowLabel("Egzamin praktyczny", icon: "steeringwheel", color: Theme.blue) }
             } header: {
                 Text("Twój egzamin")
             }
@@ -61,7 +61,7 @@ struct SettingsView: View {
                     CentersPicker(selection: $centers)
                 } label: {
                     HStack(alignment: .top, spacing: 12) {
-                        IconBadge(systemName: "mappin.circle.fill", color: Theme.red)
+                        IconBadge(systemName: "mappin.circle.fill", color: Theme.blue)
                         VStack(alignment: .leading, spacing: 4) {
                             if centers.isEmpty {
                                 Text("Wybierz do \(Api.maxWatchedCenters) ośrodków…").foregroundStyle(.secondary)
@@ -81,20 +81,20 @@ struct SettingsView: View {
                 if hasCurrentDate {
                     DatePicker("Obecny termin", selection: $currentDate, displayedComponents: .date)
                 }
-                Toggle(isOn: $hasStartDate) { RowLabel("Szukaj od konkretnej daty", icon: "calendar", color: Theme.indigo) }
+                Toggle(isOn: $hasStartDate) { RowLabel("Szukaj od konkretnej daty", icon: "calendar", color: Theme.blue) }
                 if hasStartDate {
                     DatePicker("Najwcześniej", selection: $startDate,
                                in: LocalDay.today().adding(days: Api.searchStartMinDaysAhead).date()...,
                                displayedComponents: .date)
                 }
                 Stepper(value: $hourFrom, in: 0...23) {
-                    RowLabel("Od godz. \(hourFrom):00", icon: "sunrise.fill", color: Theme.amber)
+                    RowLabel("Od godz. \(hourFrom):00", icon: "sunrise.fill", color: Theme.blue)
                 }
                 Stepper(value: $hourTo, in: 1...24) {
-                    RowLabel("Do godz. \(hourTo):00", icon: "sunset.fill", color: Theme.orange)
+                    RowLabel("Do godz. \(hourTo):00", icon: "sunset.fill", color: Theme.blue)
                 }
                 Stepper(value: $intervalMinutes, in: (Api.minPollInterval / 60)...(Api.maxPollInterval / 60)) {
-                    RowLabel("Co \(intervalMinutes) min", icon: "timer", color: Theme.slate)
+                    RowLabel("Co \(intervalMinutes) min", icon: "timer", color: Theme.blue)
                 }
             } header: {
                 Text("Terminy")
@@ -111,14 +111,14 @@ struct SettingsView: View {
                     }
                 }
                 HStack(spacing: 12) {
-                    IconBadge(systemName: "person.fill", color: Theme.slate)
+                    IconBadge(systemName: "person.fill", color: Theme.blue)
                     TextField("Login lub e-mail", text: $pzUser)
                         .textContentType(.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
                 HStack(spacing: 12) {
-                    IconBadge(systemName: "key.fill", color: Theme.slate)
+                    IconBadge(systemName: "key.fill", color: Theme.blue)
                     SecureField("Hasło", text: $pzPassword).textContentType(.password)
                 }
                 Button(hasCredentials ? "Zmień dane logowania" : "Zapisz dane logowania") { saveCredentials() }

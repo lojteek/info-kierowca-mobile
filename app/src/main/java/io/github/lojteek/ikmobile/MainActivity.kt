@@ -159,7 +159,7 @@ class MainActivity : Activity() {
         val outcome = Outcome.entries.firstOrNull { it.name == store.outcome }
         val mood = mood(outcome)
         val colors = when (mood) {
-            Mood.FOUND -> intArrayOf(Palette.GREEN, Palette.TEAL)
+            Mood.FOUND -> intArrayOf(Palette.BLUE, Palette.INDIGO)
             Mood.WATCHING -> intArrayOf(Palette.BLUE, Palette.INDIGO)
             Mood.ATTENTION -> intArrayOf(Palette.ORANGE, Palette.RED)
             Mood.IDLE -> intArrayOf(Palette.SLATE, Palette.SLATE_LIGHT)
@@ -210,16 +210,17 @@ class MainActivity : Activity() {
         }
 
         val top = Ui.row(this)
+        val found = mood == Mood.FOUND
         val iconCircle = FrameLayout(this).apply {
-            background = Ui.rounded(0x33FFFFFF, dp(this@MainActivity, 27).toFloat())
-            addView(Ui.icon(this@MainActivity, icon, white, 28), FrameLayout.LayoutParams(dp(this@MainActivity, 28), dp(this@MainActivity, 28), Gravity.CENTER))
+            background = Ui.rounded(if (found) Palette.MINT else 0x33FFFFFF, dp(this@MainActivity, 27).toFloat())
+            addView(Ui.icon(this@MainActivity, icon, if (found) Palette.INDIGO else white, 28), FrameLayout.LayoutParams(dp(this@MainActivity, 28), dp(this@MainActivity, 28), Gravity.CENTER))
         }
         top.addView(iconCircle, LinearLayout.LayoutParams(dp(this, 54), dp(this, 54)))
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(this@MainActivity, 14), 0, 0, 0)
         }
-        titles.addView(Ui.text(this, eyebrow, 12f, bold = true, color = 0xDDFFFFFF.toInt()).apply { letterSpacing = 0.08f })
+        titles.addView(Ui.text(this, eyebrow, 12f, bold = true, color = if (found) Palette.MINT else 0xDDFFFFFF.toInt()).apply { letterSpacing = 0.08f })
         titles.addView(Ui.text(this, title, 24f, bold = true, color = white).apply { maxLines = 2 })
         top.addWeighted(titles)
         hero.addFull(top)
@@ -288,8 +289,8 @@ class MainActivity : Activity() {
             row.addWeighted(t)
         }
         tile(R.drawable.ic_refresh, "Sprawdź", Palette.BLUE) { checkNow() }
-        tile(R.drawable.ic_calendar, "Rezerwacja", Palette.GREEN) { startActivity(WebActivity.browse(this, Api.RESERVATION_URL)) }
-        tile(R.drawable.ic_login, if (Session.present()) "Konto" else "Zaloguj", Palette.INDIGO) {
+        tile(R.drawable.ic_calendar, "Rezerwacja", Palette.BLUE) { startActivity(WebActivity.browse(this, Api.RESERVATION_URL)) }
+        tile(R.drawable.ic_login, if (Session.present()) "Konto" else "Zaloguj", Palette.BLUE) {
             startActivity(WebActivity.login(this, auto = false))
         }
         content.addFull(row, 18)
@@ -350,13 +351,13 @@ class MainActivity : Activity() {
             }
         }
         if (!Session.present()) {
-            list += Todo(R.drawable.ic_login, Palette.INDIGO, "Zaloguj się", "Przez login.gov.pl — Profil Zaufany lub mObywatel") {
+            list += Todo(R.drawable.ic_login, Palette.BLUE, "Zaloguj się", "Przez login.gov.pl — Profil Zaufany lub mObywatel") {
                 startActivity(WebActivity.login(this, auto = Credentials.has(this)))
             }
         }
         if (Demo.active) return list
         if (!Notifications.canPost(this)) {
-            list += Todo(R.drawable.ic_notifications, Palette.RED, "Włącz powiadomienia", "Inaczej nie dowiesz się o wolnym terminie") {
+            list += Todo(R.drawable.ic_notifications, Palette.BLUE, "Włącz powiadomienia", "Inaczej nie dowiesz się o wolnym terminie") {
                 if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
             }
         }
@@ -364,7 +365,7 @@ class MainActivity : Activity() {
         if (!pm.isIgnoringBatteryOptimizations(packageName)) {
             val detail = if (Features.asksBatteryExemption(this)) "Inaczej system może wstrzymywać sprawdzanie w tle"
             else "Ustaw PrawkoRadar na „Bez ograniczeń”, inaczej system może wstrzymywać sprawdzanie"
-            list += Todo(R.drawable.ic_battery, Palette.ORANGE, "Wyłącz optymalizację baterii", detail) {
+            list += Todo(R.drawable.ic_battery, Palette.BLUE, "Wyłącz optymalizację baterii", detail) {
                 val intent = if (Features.asksBatteryExemption(this)) {
                     Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
                 } else {
@@ -374,14 +375,14 @@ class MainActivity : Activity() {
             }
         }
         if (!MonitorService.canScheduleExact(this) && Build.VERSION.SDK_INT >= 31) {
-            list += Todo(R.drawable.ic_alarm, Palette.AMBER, "Zezwól na „Alarmy i przypomnienia”", "Żeby sprawdzanie odbywało się punktualnie") {
+            list += Todo(R.drawable.ic_alarm, Palette.BLUE, "Zezwól na „Alarmy i przypomnienia”", "Żeby sprawdzanie odbywało się punktualnie") {
                 startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
             }
         }
         if (Features.readsSms(this) && Credentials.has(this) && store.autoRelogin &&
             checkSelfPermission(Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED
         ) {
-            list += Todo(R.drawable.ic_sms, Palette.TEAL, "Zgoda na odbiór SMS", "Automatyczne logowanie wpisze kod z SMS-a") {
+            list += Todo(R.drawable.ic_sms, Palette.BLUE, "Zgoda na odbiór SMS", "Automatyczne logowanie wpisze kod z SMS-a") {
                 requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), REQ_SMS)
             }
         }
@@ -395,7 +396,7 @@ class MainActivity : Activity() {
             }
         }
         if (!Session.present() && MonitorService.instance == null) {
-            list += Todo(R.drawable.ic_play, Palette.SLATE, "Zobacz przykład", "Tryb demonstracyjny z przykładowymi danymi") {
+            list += Todo(R.drawable.ic_play, Palette.BLUE, "Zobacz przykład", "Tryb demonstracyjny z przykładowymi danymi") {
                 Demo.enable(this)
                 recreate()
             }
@@ -544,15 +545,15 @@ class MainActivity : Activity() {
             r.addView(Ui.text(this, value, 15f, medium = true, color = pal.secondary).apply { gravity = Gravity.END })
             card.addFull(r)
         }
-        row(R.drawable.ic_event, Palette.RED, "Obecny termin", config.currentSlotDate?.let { Ui.date(it) } ?: "brak")
-        row(R.drawable.ic_calendar, Palette.ORANGE, "Szukam od", Ui.date(searchStartDate(config.searchStartDate, LocalDate.now())))
-        row(R.drawable.ic_schedule, Palette.INDIGO, "Godziny", "${config.earliestHour}:00 – ${config.latestHour}:00")
+        row(R.drawable.ic_event, Palette.BLUE, "Obecny termin", config.currentSlotDate?.let { Ui.date(it) } ?: "brak")
+        row(R.drawable.ic_calendar, Palette.BLUE, "Szukam od", Ui.date(searchStartDate(config.searchStartDate, LocalDate.now())))
+        row(R.drawable.ic_schedule, Palette.BLUE, "Godziny", "${config.earliestHour}:00 – ${config.latestHour}:00")
         row(
-            if (ExamType.PRACTICE in config.examTypes) R.drawable.ic_car else R.drawable.ic_book, Palette.GREEN, "Egzamin",
+            if (ExamType.PRACTICE in config.examTypes) R.drawable.ic_car else R.drawable.ic_book, Palette.BLUE, "Egzamin",
             config.examTypes.map { it.label }.sorted().joinToString(" i "),
         )
         val cat = Catalog.categories(this).firstOrNull { it.id == config.category }
-        if (cat != null) row(R.drawable.ic_info, Palette.SLATE, "Kategoria", cat.code)
+        if (cat != null) row(R.drawable.ic_info, Palette.BLUE, "Kategoria", cat.code)
         content.addFull(card)
     }
 

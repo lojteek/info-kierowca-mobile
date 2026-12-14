@@ -1,20 +1,32 @@
 import IKCore
 import SwiftUI
+import UIKit
 
 /// Colors and small building blocks shared by all screens.
 enum Theme {
-    static let blue = Color(red: 0.13, green: 0.36, blue: 0.85)
-    static let indigo = Color(red: 0.29, green: 0.25, blue: 0.85)
-    static let green = Color(red: 0.05, green: 0.62, blue: 0.43)
-    static let teal = Color(red: 0.07, green: 0.71, blue: 0.62)
-    static let orange = Color(red: 0.96, green: 0.52, blue: 0.10)
-    static let amber = Color(red: 0.98, green: 0.71, blue: 0.16)
-    static let red = Color(red: 0.90, green: 0.26, blue: 0.24)
-    static let slate = Color(red: 0.33, green: 0.40, blue: 0.52)
-    static let slateLight = Color(red: 0.50, green: 0.57, blue: 0.68)
+    // Brand colors, taken from the logo.
+    static let blue = Color(red: 0.12, green: 0.36, blue: 0.85)      // #1F5BD8
+    static let indigo = Color(red: 0.26, green: 0.22, blue: 0.79)    // #4338CA
+    static let mint = Color(red: 0.20, green: 0.88, blue: 0.63)      // #34E0A1, the radar blip
+    // Status colors, used sparingly.
+    static let green = Color(red: 0.05, green: 0.62, blue: 0.43)     // found / free
+    static let teal = Color(red: 0.07, green: 0.72, blue: 0.54)
+    static let orange = Color(red: 0.93, green: 0.45, blue: 0.12)    // needs attention
+    static let amber = Color(red: 0.96, green: 0.69, blue: 0.13)
+    static let red = Color(red: 0.86, green: 0.22, blue: 0.24)       // errors, destructive
+    // Neutrals with a hint of the brand blue.
+    static let slate = Color(red: 0.28, green: 0.35, blue: 0.52)
+    static let slateLight = Color(red: 0.45, green: 0.52, blue: 0.68)
 
-    static let background = Color(.systemGroupedBackground)
-    static let card = Color(.secondarySystemGroupedBackground)
+    static let background = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.04, green: 0.06, blue: 0.13, alpha: 1)
+        : UIColor(red: 0.96, green: 0.97, blue: 0.98, alpha: 1) })
+    static let card = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.08, green: 0.11, blue: 0.18, alpha: 1)
+        : .white })
+    static let cardAlt = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.12, green: 0.15, blue: 0.25, alpha: 1)
+        : UIColor(red: 0.93, green: 0.95, blue: 0.98, alpha: 1) })
 
     static let months = ["STY", "LUT", "MAR", "KWI", "MAJ", "CZE", "LIP", "SIE", "WRZ", "PAŹ", "LIS", "GRU"]
     static let monthsLong = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
@@ -78,7 +90,8 @@ struct IconBadge: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(
-                LinearGradient(colors: [color.opacity(0.85), color], startPoint: .top, endPoint: .bottom),
+                LinearGradient(colors: color == Theme.blue ? [Theme.blue, Theme.indigo] : [color.opacity(0.85), color],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
                 in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
             )
     }
@@ -131,18 +144,18 @@ struct DateBadge: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 3)
                 .foregroundStyle(.white)
-                .background(highlighted ? Theme.green : Theme.slateLight)
+                .background(highlighted ? Theme.blue : Theme.slateLight)
             Text("\(day.day)")
                 .font(.system(size: 24, weight: .bold, design: .rounded))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .foregroundStyle(.primary)
         }
         .frame(width: 54, height: 58)
-        .background(Color(.tertiarySystemGroupedBackground))
+        .background(Theme.cardAlt)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(highlighted ? Theme.green.opacity(0.5) : Color.secondary.opacity(0.15), lineWidth: 1)
+                .strokeBorder(highlighted ? Theme.blue.opacity(0.35) : Color.secondary.opacity(0.15), lineWidth: 1)
         )
     }
 }
