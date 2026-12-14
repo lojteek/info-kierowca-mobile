@@ -335,7 +335,8 @@ final class AppModel: ObservableObject {
             return state.outcome
         }
         checking = true
-        let outcome = await runCheck()
+        // Its own task: a pull-to-refresh or a closed sheet must not cancel requests halfway.
+        let outcome = await Task { await self.runCheck() }.value
         checking = false
         hasSession = await CookieJar.hasSession()
         let interval = TimeInterval(state.config?.effectivePollInterval ?? Api.defaultPollInterval)
@@ -417,7 +418,9 @@ final class AppModel: ObservableObject {
             state.rateLimitUntil = SearchQuota.resumeAfter429(header: result.header, times: state.searchTimes, now: now)
             return finish(.rateLimited, "serwer: do \(time(state.rateLimitUntil))")
         case 200: break
-        default: return finish(.unexpected, "wyszukiwanie: HTTP \(result.status!) \(result.text.prefix(160))")
+        default:
+            let why = StaticData.serverMessage(result.data) ?? String(result.text.prefix(160))
+            return finish(.unexpected, "wyszukiwanie: HTTP \(result.status!) — \(why)")
         }
 
         // An HTTP 200 used up one search even if its body turns out to be unusable.

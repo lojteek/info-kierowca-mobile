@@ -5,6 +5,7 @@ import io.github.lojteek.ikmobile.core.Api
 import io.github.lojteek.ikmobile.core.CaughtSlot
 import io.github.lojteek.ikmobile.core.Search
 import io.github.lojteek.ikmobile.core.SearchQuota
+import io.github.lojteek.ikmobile.core.StaticData
 import io.github.lojteek.ikmobile.core.describe
 import io.github.lojteek.ikmobile.core.searchStartDate
 import java.time.LocalDate
@@ -77,7 +78,10 @@ class Checker(private val context: Context) {
                 return finish(Outcome.RATE_LIMITED, "serwer: do ${Ui.time(store.rateLimitUntil * 1000)}")
             }
             200 -> {}
-            else -> return finish(Outcome.UNEXPECTED, "wyszukiwanie: HTTP ${result.status} ${result.body.take(160)}")
+            else -> {
+                val why = StaticData.serverMessage(result.body) ?: result.body.take(160)
+                return finish(Outcome.UNEXPECTED, "wyszukiwanie: HTTP ${result.status} — $why")
+            }
         }
 
         // An HTTP 200 used up one search even if its body turns out to be unusable.

@@ -40,7 +40,9 @@ data class MonitorConfig(
     fun problems(): List<String> = buildList {
         if (organizationIds.isEmpty()) add("Wybierz co najmniej jeden WORD")
         if (organizationIds.distinct().size > Api.MAX_WATCHED_CENTERS) add("Można obserwować najwyżej ${Api.MAX_WATCHED_CENTERS} ośrodki")
-        if (profileNumber.isBlank()) add("Podaj numer PKK")
+        val pkk = profileNumber.filter { it.isDigit() }
+        if (pkk.isEmpty()) add("Podaj numer PKK")
+        else if (pkk.length != Api.PKK_LENGTH) add("Numer PKK ma ${Api.PKK_LENGTH} cyfr — wpisano ${pkk.length}")
         if (category <= 0) add("Wybierz kategorię")
         if (examTypes.isEmpty()) add("Wybierz rodzaj egzaminu")
         if (earliestHour !in 0..23 || latestHour !in 1..24 || earliestHour >= latestHour) add("Nieprawidłowy zakres godzin")

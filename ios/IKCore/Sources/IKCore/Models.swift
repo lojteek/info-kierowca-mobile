@@ -162,7 +162,9 @@ public struct MonitorConfig: Codable, Equatable {
         var p: [String] = []
         if distinctIds.isEmpty { p.append("Wybierz co najmniej jeden WORD") }
         if distinctIds.count > Api.maxWatchedCenters { p.append("Można obserwować najwyżej \(Api.maxWatchedCenters) ośrodki") }
-        if profileNumber.trimmingCharacters(in: .whitespaces).isEmpty { p.append("Podaj numer PKK") }
+        let pkk = profileNumber.filter(\.isNumber)
+        if pkk.isEmpty { p.append("Podaj numer PKK") }
+        else if pkk.count != Api.pkkLength { p.append("Numer PKK ma \(Api.pkkLength) cyfr — wpisano \(pkk.count)") }
         if category <= 0 { p.append("Wybierz kategorię") }
         if examTypes.isEmpty { p.append("Wybierz rodzaj egzaminu") }
         if !(0...23).contains(earliestHour) || !(1...24).contains(latestHour) || earliestHour >= latestHour {

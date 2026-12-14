@@ -4,6 +4,8 @@ import Foundation
 /// The API is undocumented and may change at any time.
 public enum Api {
     public static let base = "https://info-kierowca.pl"
+    /// A PKK number (Profil Kandydata na Kierowcę) always has 20 digits.
+    public static let pkkLength = 20
     public static let loginURL = URL(string: "\(base)/login")!
     public static let reservationURL = URL(string: "\(base)/reservation")!
     public static let refreshURL = URL(string: "\(base)/bknd/auth/api/v1/jwt/refresh")!

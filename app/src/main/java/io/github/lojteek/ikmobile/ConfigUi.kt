@@ -241,11 +241,20 @@ object ConfigUi {
         val dialog = AlertDialog.Builder(activity)
             .setTitle("Numer PKK")
             .setView(box)
-            .setPositiveButton("OK") { _, _ -> onPicked(field.text.toString().filter { it.isDigit() }, null) }
+            .setPositiveButton("Zapisz", null)
             .setNegativeButton("Anuluj", null)
             .setNeutralButton("Pobierz z konta", null)
             .create()
         dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val digits = field.text.toString().filter { it.isDigit() }
+                if (digits.isNotEmpty() && digits.length != Api.PKK_LENGTH) {
+                    field.error = "Numer PKK ma ${Api.PKK_LENGTH} cyfr — wpisano ${digits.length}"
+                } else {
+                    onPicked(digits, null)
+                    dialog.dismiss()
+                }
+            }
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 fetchProfile(activity) { profile ->
                     if (profile != null) {

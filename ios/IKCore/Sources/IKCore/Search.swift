@@ -212,6 +212,25 @@ public enum StaticData {
         return String(object[r])
     }
 
+    /// The human-readable messages of an error reply such as
+    /// [{"message":"Validation error","details":[{"message":"…"}]}], or nil.
+    public static func serverMessage(_ data: Data) -> String? {
+        guard let root = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
+        var out: [String] = []
+        func walk(_ o: Any) {
+            if let a = o as? [Any] { a.forEach(walk); return }
+            guard let d = o as? [String: Any] else { return }
+            if let details = d["details"] as? [Any], !details.isEmpty { details.forEach(walk); return }
+            if let errors = d["errors"] { walk(errors); return }
+            for key in ["message", "detail", "title"] {
+                if let m = d[key] as? String, !m.isEmpty { out.append(m); return }
+            }
+        }
+        walk(root)
+        let text = out.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "; ")
+        return text.isEmpty ? nil : String(text.prefix(220))
+    }
+
     /// The response's shape without any values (for the log when no PKK was found).
     public static func jsonShape(_ data: Data) -> String {
         guard let root = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {

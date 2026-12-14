@@ -57,6 +57,39 @@ object StaticData {
         return out
     }
 
+    /**
+     * The human-readable messages of an error reply such as
+     * [{"message":"Validation error","details":[{"message":"…"}]}], or null.
+     */
+    fun serverMessage(json: String): String? {
+        val out = mutableListOf<String>()
+        fun walk(o: Any?) {
+            when (o) {
+                is JSONArray -> for (i in 0 until o.length()) walk(o.opt(i))
+                is JSONObject -> {
+                    val details = o.optJSONArray("details")
+                    if (details != null && details.length() > 0) { walk(details); return }
+                    if (o.has("errors")) { walk(o.opt("errors")); return }
+                    for (key in listOf("message", "detail", "title")) {
+                        val m = o.optString(key, "")
+                        if (m.isNotEmpty()) { out += m; return }
+                    }
+                }
+            }
+        }
+        val t = json.trim()
+        try {
+            when {
+                t.startsWith("[") -> walk(JSONArray(t))
+                t.startsWith("{") -> walk(JSONObject(t))
+                else -> return null
+            }
+        } catch (e: Exception) {
+            return null
+        }
+        return out.distinct().joinToString("; ").take(220).ifEmpty { null }
+    }
+
     /** The response's shape without any values (for the log when no PKK was found). */
     fun jsonShape(json: String): String {
         fun keys(o: Any?): String = when (o) {

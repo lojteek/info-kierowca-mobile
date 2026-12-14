@@ -110,6 +110,19 @@ final class IKCoreTests: XCTestCase {
         XCTAssertEqual(jsString("a\"b<"), "\"a\\\"b\\u003c\"")
     }
 
+    func testPkkNeedsTwentyDigits() {
+        XCTAssertTrue(config.problems().isEmpty)
+        var c = config
+        c.profileNumber = "1234567890123456789"
+        XCTAssertEqual(c.problems(), ["Numer PKK ma 20 cyfr — wpisano 19"])
+    }
+
+    func testServerMessage() {
+        let body = #"[{"id":"x","message":"Validation error","details":[{"message":"Zapytanie o terminy nie powiod\u0142o si\u0119"}]}]"#
+        XCTAssertEqual(StaticData.serverMessage(Data(body.utf8)), "Zapytanie o terminy nie powiodło się")
+        XCTAssertNil(StaticData.serverMessage(Data("<html>".utf8)))
+    }
+
     func testPkkProfiles() {
         let json = #"[{"pkkNumber":"12345678901234567890","categoryName":"B","pesel":"x"},{"pkkNumber":""}]"#
         XCTAssertEqual(StaticData.pkkProfiles(Data(json.utf8)), [PkkProfile(pkkNumber: "12345678901234567890", categoryName: "B")])

@@ -589,6 +589,9 @@ struct PkkSheet: View {
     @State private var fetching = false
     @State private var message: String?
 
+    private var digits: String { value.filter(\.isNumber) }
+    private var wrongLength: Bool { !digits.isEmpty && digits.count != Api.pkkLength }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -597,7 +600,11 @@ struct PkkSheet: View {
                         .keyboardType(.numberPad)
                         .font(.body.monospacedDigit())
                 } footer: {
-                    Text("Profilowy Kandydata na Kierowcę — znajdziesz go na info-kierowca.pl albo u instruktora.")
+                    if wrongLength {
+                        Text("Numer PKK ma \(Api.pkkLength) cyfr — wpisano \(digits.count).").foregroundStyle(Theme.orange)
+                    } else {
+                        Text("Profil Kandydata na Kierowcę, 20 cyfr — znajdziesz go na info-kierowca.pl albo u instruktora.")
+                    }
                 }
                 Section {
                     Button {
@@ -620,7 +627,7 @@ struct PkkSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Zapisz") { onPick(value.filter(\.isNumber), nil); dismiss() }
+                    Button("Zapisz") { onPick(digits, nil); dismiss() }.disabled(wrongLength)
                 }
             }
         }

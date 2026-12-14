@@ -214,6 +214,21 @@ class CoreTest {
     }
 
     @Test
+    fun pkkNeedsTwentyDigits() {
+        assertTrue(config.problems().isEmpty())
+        assertEquals(listOf("Numer PKK ma 20 cyfr — wpisano 19"), config.copy(profileNumber = "1234567890123456789").problems())
+        assertEquals(listOf("Podaj numer PKK"), config.copy(profileNumber = " ").problems())
+    }
+
+    @Test
+    fun serverMessageReadsValidationDetails() {
+        val body = """[{"id":"x","message":"Validation error","type":"Validation","details":[{"message":"Zapytanie o terminy nie powiod\u0142o si\u0119"}]}]"""
+        assertEquals("Zapytanie o terminy nie powiodło się", StaticData.serverMessage(body))
+        assertEquals("Bad", StaticData.serverMessage("""{"title":"Bad"}"""))
+        assertNull(StaticData.serverMessage("<html>"))
+    }
+
+    @Test
     fun pkkProfilesTolerateShapes() {
         val plain = """[{"pkkNumber":"12345678901234567890","categoryName":"B","pesel":"x"},{"pkkNumber":""}]"""
         assertEquals(listOf(PkkProfile("12345678901234567890", "B")), StaticData.parsePkkProfiles(plain))
