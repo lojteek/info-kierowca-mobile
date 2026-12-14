@@ -35,7 +35,7 @@ struct RadarView: View {
             Label("PrawkoRadar", systemImage: "dot.radiowaves.left.and.right").font(.caption.bold())
             Text(entry.status).font(.headline).minimumScaleFactor(0.75)
             if let checked = entry.checked {
-                Text("Sprawdzono").font(.caption2)
+                Text("Ostatni odczyt").font(.caption2)
                 Text(checked, style: .relative).font(.caption)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

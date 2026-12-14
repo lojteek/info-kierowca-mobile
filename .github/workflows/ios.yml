@@ -29,7 +29,9 @@ jobs:
       - name: Generate Xcode project
         working-directory: ios
         run: |
-          brew install xcodegen
+          if ! command -v xcodegen >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
           xcodegen generate
 
       - name: Build app (simulator, unsigned)

@@ -169,9 +169,10 @@ final class AppModel: ObservableObject {
         else if state.outcome == .slotFound, let gain = bestSlot?.gain(state.config?.currentSlotDate) {
             status = "\(Access.daysLabel(gain)) wcześniej"
         } else { status = state.outcome?.label ?? "Radar aktywny" }
-        guard prefs.string(forKey: "status") != status || (prefs.object(forKey: "checked") as? Date) != state.lastCheckAt else { return }
+        let lastSuccess = state.lastSuccessAt ?? (confirmed ? state.lastCheckAt : nil)
+        guard prefs.string(forKey: "status") != status || (prefs.object(forKey: "checked") as? Date) != lastSuccess else { return }
         prefs.set(status, forKey: "status")
-        prefs.set(state.lastCheckAt, forKey: "checked")
+        prefs.set(lastSuccess, forKey: "checked")
         WidgetCenter.shared.reloadTimelines(ofKind: "RadarWidget")
     }
 
@@ -529,16 +530,18 @@ final class AppModel: ObservableObject {
     }
 
     private func finish(_ outcome: Outcome, _ message: String = "") -> Outcome {
-        state.lastCheckAt = Date()
+        var updated = state
+        updated.lastCheckAt = Date()
         if outcome == .noSlot || outcome == .slotFound {
-            state.lastSuccessAt = state.lastCheckAt
+            updated.lastSuccessAt = updated.lastCheckAt
         } else {
-            state.hits = []
+            updated.hits = []
             Notifier.cancel(Notifier.slotId, Notifier.poolId)
         }
         if state.outcome != outcome { Stats.status(outcome.rawValue) }
-        state.outcome = outcome
-        state.message = message
+        updated.outcome = outcome
+        updated.message = message
+        state = updated
         log(outcome.label + (message.isEmpty ? "" : ": \(message)"))
         return outcome
     }
