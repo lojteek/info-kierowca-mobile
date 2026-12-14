@@ -186,6 +186,37 @@ final class AccessTests: XCTestCase {
         XCTAssertEqual(Access.daysLeft(d(30), now: d(31)), 0)
         XCTAssertEqual(Access.daysLabel(1), "1 dzień")
     }
+
+    func testSharedPoolFiltersAndMerges() {
+        let now = Date(timeIntervalSince1970: 1_000_000_000)
+        let today = LocalDay(year: 2026, month: 8, day: 1)
+        let fresh: TimeInterval = 15 * 60
+        func slot(_ id: Int, _ type: ExamType, _ day: Int, hour: Int = 10, places: Int? = 3) -> Slot {
+            Slot(wordId: id, wordName: "WORD #\(id)", examType: type,
+                 dateTime: SlotDateTime(day: LocalDay(year: 2026, month: 8, day: day), hour: hour, minute: 0),
+                 places: places, examId: nil)
+        }
+        let match = slot(26, .theoretical, 25)
+        let pool: [PooledSlot] = [
+            PooledSlot(slot: match, category: 5, lastSeen: now.addingTimeInterval(-60)),
+            PooledSlot(slot: slot(26, .theoretical, 26), category: 5, lastSeen: now.addingTimeInterval(-fresh * 2)), // stale
+            PooledSlot(slot: slot(26, .theoretical, 27), category: 2, lastSeen: now),  // wrong category
+            PooledSlot(slot: slot(99, .theoretical, 28), category: 5, lastSeen: now),  // wrong center
+            PooledSlot(slot: slot(26, .practice, 29), category: 5, lastSeen: now),     // wrong exam type
+            PooledSlot(slot: slot(26, .theoretical, 10), category: 5, lastSeen: now),  // before start date
+            PooledSlot(slot: slot(26, .theoretical, 25, places: 1), category: 5, lastSeen: now.addingTimeInterval(-90)), // duplicate
+        ]
+        let kept = SharedPool.freshSlots(pool, config: config, today: today, now: now, freshness: fresh)
+        XCTAssertEqual(kept.map(\.signature), [match.signature])
+
+        XCTAssertEqual(SharedPool.docId(match, category: 5), "26_5_Theoretical_202608251000")
+
+        let own = [slot(26, .theoretical, 25, places: 9)]
+        let extra = slot(26, .theoretical, 22, hour: 8)
+        let merged = SharedPool.merge(own: own, pooled: [extra, slot(26, .theoretical, 25, places: 1)])
+        XCTAssertEqual(merged.map(\.signature), [extra.signature, own[0].signature])
+        XCTAssertEqual(merged.first { $0.signature == own[0].signature }?.places, 9)
+    }
 }
 
 /// A scripted site that walks through the Profil Zaufany flow.

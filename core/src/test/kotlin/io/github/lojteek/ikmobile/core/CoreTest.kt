@@ -229,6 +229,39 @@ class CoreTest {
     }
 
     @Test
+    fun sharedPoolFiltersAndMerges() {
+        val today = LocalDate.of(2026, 8, 1)
+        val now = 1_000_000_000_000L
+        val fresh = 15 * 60 * 1000L
+        fun slot(id: Int, type: ExamType, dt: LocalDateTime, places: Int? = 3) =
+            Slot(id, "WORD #$id", type, dt, places, null)
+
+        val match = slot(26, ExamType.THEORETICAL, LocalDateTime.of(2026, 8, 25, 10, 0))
+        val pool = listOf(
+            PooledSlot(match, 5, now - 60_000),                                                   // kept
+            PooledSlot(slot(26, ExamType.THEORETICAL, LocalDateTime.of(2026, 8, 26, 11, 0)), 5, now - fresh * 2), // stale
+            PooledSlot(slot(26, ExamType.THEORETICAL, LocalDateTime.of(2026, 8, 27, 9, 0)), 2, now),  // wrong category
+            PooledSlot(slot(99, ExamType.THEORETICAL, LocalDateTime.of(2026, 8, 28, 9, 0)), 5, now),  // wrong center
+            PooledSlot(slot(26, ExamType.PRACTICE, LocalDateTime.of(2026, 8, 29, 9, 0)), 5, now),     // wrong exam type
+            PooledSlot(slot(26, ExamType.THEORETICAL, LocalDateTime.of(2026, 8, 10, 10, 0)), 5, now),  // before start date
+            PooledSlot(slot(26, ExamType.THEORETICAL, LocalDateTime.of(2026, 8, 25, 10, 0), places = 1), 5, now - 90_000), // duplicate of match
+        )
+        val kept = SharedPool.freshSlots(pool, config, today, now, fresh)
+        assertEquals(listOf(match.signature), kept.map { it.signature })
+
+        // Stable, user-independent document id.
+        assertEquals("26_5_Theoretical_202608251000", SharedPool.docId(match, 5))
+        assertEquals(SharedPool.docId(match, 5), SharedPool.docId(match.copy(places = 1), 5))
+
+        // Own results win on duplicates; everything sorted earliest first.
+        val own = listOf(slot(26, ExamType.THEORETICAL, LocalDateTime.of(2026, 8, 25, 10, 0), places = 9))
+        val extra = slot(26, ExamType.THEORETICAL, LocalDateTime.of(2026, 8, 22, 8, 0))
+        val merged = SharedPool.merge(own, listOf(extra, own.first().copy(places = 1)))
+        assertEquals(listOf(extra.signature, own.first().signature), merged.map { it.signature })
+        assertEquals(9, merged.first { it.signature == own.first().signature }.places)
+    }
+
+    @Test
     fun pkkProfilesTolerateShapes() {
         val plain = """[{"pkkNumber":"12345678901234567890","categoryName":"B","pesel":"x"},{"pkkNumber":""}]"""
         assertEquals(listOf(PkkProfile("12345678901234567890", "B")), StaticData.parsePkkProfiles(plain))
