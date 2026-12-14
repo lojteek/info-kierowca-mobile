@@ -51,9 +51,7 @@ launch;              shot android-dashboard
 launch slots;        shot android-slots
 launch settings;     shot android-settings
 launch notification
-# Drop unrelated system notifications so only the app's one is visible.
 adb shell cmd statusbar collapse || true
-adb shell service call notification 1 > /dev/null 2>&1 || true
 adb shell cmd statusbar expand-notifications
 sleep 4;             shot android-notification
 adb shell cmd statusbar collapse
