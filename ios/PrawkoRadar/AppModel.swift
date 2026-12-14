@@ -1,3 +1,4 @@
+import FirebaseAuth
 import FirebaseFirestore
 import BackgroundTasks
 import Foundation
@@ -92,6 +93,7 @@ final class AppModel: ObservableObject {
     private var poolListener: ListenerRegistration?
     private var revision = 0
     private var poolVersion = 0
+    private var poolDelivery: Task<Void, Never>?
     private var ownerVersion = 0
     @Published private(set) var clearingAccount = false
     @Published var sheet: Sheet?
@@ -375,7 +377,14 @@ final class AppModel: ObservableObject {
         poolListener = Pool.listen(config) { [weak self] slots in
             Task { @MainActor in
                 guard let self, self.poolVersion == version else { return }
-                self.onPoolSlots(slots)
+                // Serialize snapshots while iOS accepts a notification. A newer
+                // snapshot must see the result of the previous submission.
+                let previous = self.poolDelivery
+                self.poolDelivery = Task {
+                    await previous?.value
+                    guard self.poolVersion == version else { return }
+                    await self.onPoolSlots(slots, version: version)
+                }
             }
         }
     }
@@ -387,15 +396,20 @@ final class AppModel: ObservableObject {
     }
 
     /// A pooled (unverified) earlier slot from another user: notify once per slot.
-    private func onPoolSlots(_ slots: [Slot]) {
-        guard state.monitoring, notificationsAllowed, hasAccess, state.outcome?.needsLogin != true,
+    private func onPoolSlots(_ slots: [Slot], version: Int) async {
+        guard !slots.isEmpty, await Notifier.isAuthorized(), poolVersion == version,
+              state.monitoring, hasAccess, state.outcome?.needsLogin != true,
               let config = state.config else { return }
         let better = slots.filter { $0.isBetter(than: config.currentSlotDate) }
         guard !better.isEmpty else { return }
         var notified = state.poolNotified ?? []
         let fresh = better.filter { !notified.contains($0.signature) && $0.signature != state.lastNotifiedSignature }
         guard let best = fresh.first else { return }
-        Notifier.poolSlot(best: best, all: better, current: state.config?.currentSlotDate)
+        guard await Notifier.slotFound(best: best, all: better, current: config.currentSlotDate, pooled: true) else { return }
+        guard poolVersion == version, state.outcome?.needsLogin != true else {
+            Notifier.cancel(Notifier.poolId)
+            return
+        }
         Stats.poolHit(fresh.count)
         notified += fresh.map(\.signature)
         state.poolNotified = Array(notified.suffix(80))

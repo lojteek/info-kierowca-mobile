@@ -29,29 +29,22 @@ enum Notifier {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 
-    static func slotFound(best: Slot, all: [Slot], current: LocalDay?) async -> Bool {
+    static func slotFound(best: Slot, all: [Slot], current: LocalDay?, pooled: Bool = false) async -> Bool {
         let title = best.gain(current).map { Access.daysLabel($0) + " wcześniej" } ?? "Wolny termin"
         var lines = all.prefix(5).map(\.describe).joined(separator: "\n")
         if all.count > 5 { lines += "\n… i \(all.count - 5) więcej" }
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = lines + "\nDotknij, aby otworzyć rezerwację."
+        content.title = pooled ? "Z puli · " + title : title
+        content.body = pooled
+            ? "Zgłoszone przez innego użytkownika — niezweryfikowane.\n" + lines + "\nDotknij, aby otworzyć rezerwację i potwierdzić."
+            : lines + "\nDotknij, aby otworzyć rezerwację."
         content.userInfo = ["route": "reservation"]
         content.sound = .default
         do {
             try await UNUserNotificationCenter.current().add(
-                UNNotificationRequest(identifier: slotId, content: content, trigger: nil))
+                UNNotificationRequest(identifier: pooled ? poolId : slotId, content: content, trigger: nil))
             return true
         } catch { return false }
-    }
-
-    /// A slot reported by another user via the shared pool — not verified on this account.
-    static func poolSlot(best: Slot, all: [Slot], current: LocalDay?) {
-        let title = best.gain(current).map { Access.daysLabel($0) + " wcześniej" } ?? "Wolny termin"
-        var lines = all.prefix(5).map(\.describe).joined(separator: "\n")
-        if all.count > 5 { lines += "\n… i \(all.count - 5) więcej" }
-        post(id: poolId, title: "Z puli · " + title,
-             body: "Zgłoszone przez innego użytkownika — niezweryfikowane.\n" + lines + "\nDotknij, aby otworzyć rezerwację i potwierdzić.", route: "reservation")
     }
 
     static func rateLimited(until: Date) {

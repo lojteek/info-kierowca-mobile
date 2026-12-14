@@ -1,3 +1,4 @@
+import FirebaseAuth
 import GoogleSignIn
 import IKCore
 import SwiftUI
