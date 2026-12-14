@@ -63,21 +63,46 @@ class WebActivity : Activity() {
         loginMode = intent.getStringExtra(EXTRA_MODE) == MODE_LOGIN
         title = if (loginMode) "Logowanie do info-kierowca.pl" else "info-kierowca.pl"
 
+        Ui.styleWindow(this)
+        val pal = Ui.palette(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val bar = Ui.column(this, 8)
-        status = Ui.text(this, "", 13f)
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true }
-        bar.addFull(status)
-        bar.addFull(progress)
-        if (loginMode) {
-            val buttons = Ui.row(this)
-            if (Credentials.has(this)) {
-                buttons.addWeighted(Ui.button(this, "Zaloguj automatycznie (Profil Zaufany)") { startAutoLogin() })
-            }
-            buttons.addWeighted(Ui.button(this, "Od nowa") { webView.loadUrl(Api.LOGIN_URL) }, 0.5f)
-            bar.addFull(buttons)
+        root.addFull(Ui.topBar(this, if (loginMode) "Logowanie" else "Rezerwacja", "info-kierowca.pl", back = true))
+        val bar = Ui.card(this, 14)
+        val statusRow = Ui.row(this).apply { gravity = android.view.Gravity.TOP }
+        statusRow.addView(Ui.iconBadge(this, if (loginMode) R.drawable.ic_shield else R.drawable.ic_calendar, if (loginMode) Palette.BLUE else Palette.GREEN, 36))
+        status = Ui.text(this, "", 14f, color = pal.text)
+        statusRow.addWeighted(status)
+        (status.layoutParams as LinearLayout.LayoutParams).leftMargin = Ui.dp(this, 12)
+        bar.addFull(statusRow)
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(Palette.BLUE)
         }
-        root.addFull(bar)
+        bar.addFull(progress, 6)
+        if (loginMode) {
+            if (Credentials.has(this)) {
+                bar.addFull(
+                    Ui.pillButton(
+                        this, "Zaloguj automatycznie (Profil Zaufany)", R.drawable.ic_key,
+                        Ui.gradient(intArrayOf(Palette.BLUE, Palette.INDIGO), Ui.dp(this, 50).toFloat()), 0xFFFFFFFF.toInt(),
+                    ) { startAutoLogin() },
+                    6,
+                )
+            }
+            bar.addFull(
+                Ui.pillButton(this, "Zacznij od nowa", R.drawable.ic_refresh, Ui.rounded(pal.cardAlt, Ui.dp(this, 50).toFloat()), pal.text) {
+                    webView.loadUrl(Api.LOGIN_URL)
+                },
+                8,
+            )
+        }
+        root.addView(
+            bar,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                val m = Ui.dp(this@WebActivity, 12)
+                setMargins(m, m / 2, m, m)
+            },
+        )
 
         webView = WebView(this)
         webView.configureForInfoKierowca()

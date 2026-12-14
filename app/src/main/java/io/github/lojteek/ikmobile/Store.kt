@@ -25,7 +25,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Settings and status, kept in private SharedPreferences. */
 class Store(context: Context) {
-    val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(if (Demo.active) Demo.FILE else FILE, Context.MODE_PRIVATE)
 
     var config: MonitorConfig?
         get() = prefs.getString("config", null)?.let(::decodeConfig)

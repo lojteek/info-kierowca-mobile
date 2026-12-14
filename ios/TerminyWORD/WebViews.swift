@@ -106,19 +106,37 @@ struct LoginView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(status).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
-                    if Keychain.hasCredentials {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
+                        IconBadge(systemName: autoRunning ? "person.badge.key.fill" : "lock.shield.fill",
+                                  color: autoRunning ? Theme.indigo : Theme.blue, size: 36)
+                        Text(status)
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if Keychain.hasCredentials || model.isDemo {
                         Button {
                             startAutoLogin()
                         } label: {
-                            Label("Zaloguj automatycznie (Profil Zaufany)", systemImage: "person.badge.key")
+                            Label("Zaloguj automatycznie (Profil Zaufany)", systemImage: "person.badge.key.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .foregroundStyle(.white)
+                                .background(
+                                    LinearGradient(colors: [Theme.blue, Theme.indigo], startPoint: .leading, endPoint: .trailing),
+                                    in: Capsule()
+                                )
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(autoRunning)
+                        .buttonStyle(PressableStyle())
+                        .disabled(autoRunning || model.isDemo)
                     }
                 }
-                .padding()
+                .card(padding: 14)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Theme.background)
                 if web.isLoading { ProgressView().progressViewStyle(.linear) }
                 WebContainer(webView: web.webView)
             }

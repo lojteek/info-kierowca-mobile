@@ -27,34 +27,49 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Twój egzamin") {
-                TextField("Numer PKK", text: $pkk).keyboardType(.numberPad)
+            Section {
+                HStack(spacing: 12) {
+                    IconBadge(systemName: "person.text.rectangle.fill", color: Theme.blue)
+                    TextField("Numer PKK", text: $pkk)
+                        .keyboardType(.numberPad)
+                        .font(.body.monospacedDigit())
+                }
                 Button {
                     Task { await fetchProfiles() }
                 } label: {
-                    HStack {
+                    HStack(spacing: 12) {
+                        IconBadge(systemName: "arrow.down.circle.fill", color: Theme.indigo)
                         Text("Pobierz PKK i kategorię z konta")
-                        if fetching { Spacer(); ProgressView() }
+                        Spacer()
+                        if fetching { ProgressView() }
                     }
                 }
                 .disabled(!model.hasSession || fetching)
-                Picker("Kategoria", selection: $category) {
+                Picker(selection: $category) {
                     ForEach(Catalog.categories) { Text($0.label).tag($0.id) }
+                } label: {
+                    RowLabel("Kategoria", icon: "car.fill", color: Theme.teal)
                 }
-                Toggle("Teoria", isOn: $theory)
-                Toggle("Praktyka", isOn: $practice)
+                Toggle(isOn: $theory) { RowLabel("Egzamin teoretyczny", icon: "book.fill", color: Theme.orange) }
+                Toggle(isOn: $practice) { RowLabel("Egzamin praktyczny", icon: "steeringwheel", color: Theme.green) }
+            } header: {
+                Text("Twój egzamin")
             }
 
             Section {
                 NavigationLink {
                     CentersPicker(selection: $centers)
                 } label: {
-                    VStack(alignment: .leading) {
-                        if centers.isEmpty {
-                            Text("Wybierz ośrodki…")
-                        } else {
-                            ForEach(centers, id: \.self) { Text(Catalog.centerName($0)) }
+                    HStack(alignment: .top, spacing: 12) {
+                        IconBadge(systemName: "mappin.circle.fill", color: Theme.red)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if centers.isEmpty {
+                                Text("Wybierz ośrodki…").foregroundStyle(.secondary)
+                            } else {
+                                ForEach(centers, id: \.self) { Text(Catalog.centerName($0)) }
+                            }
                         }
+                        .padding(.top, 4)
                     }
                 }
             } header: {
@@ -62,20 +77,25 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle("Mam już termin egzaminu", isOn: $hasCurrentDate)
+                Toggle(isOn: $hasCurrentDate) { RowLabel("Mam już termin egzaminu", icon: "calendar.badge.checkmark", color: Theme.blue) }
                 if hasCurrentDate {
                     DatePicker("Obecny termin", selection: $currentDate, displayedComponents: .date)
                 }
-                Toggle("Szukaj od konkretnej daty", isOn: $hasStartDate)
+                Toggle(isOn: $hasStartDate) { RowLabel("Szukaj od konkretnej daty", icon: "calendar", color: Theme.indigo) }
                 if hasStartDate {
                     DatePicker("Najwcześniej", selection: $startDate,
                                in: LocalDay.today().adding(days: Api.searchStartMinDaysAhead).date()...,
                                displayedComponents: .date)
                 }
-                Stepper("Godziny od \(hourFrom):00", value: $hourFrom, in: 0...23)
-                Stepper("do \(hourTo):00", value: $hourTo, in: 1...24)
-                Stepper("Sprawdzaj co \(intervalMinutes) min", value: $intervalMinutes,
-                        in: (Api.minPollInterval / 60)...(Api.maxPollInterval / 60))
+                Stepper(value: $hourFrom, in: 0...23) {
+                    RowLabel("Od godz. \(hourFrom):00", icon: "sunrise.fill", color: Theme.amber)
+                }
+                Stepper(value: $hourTo, in: 1...24) {
+                    RowLabel("Do godz. \(hourTo):00", icon: "sunset.fill", color: Theme.orange)
+                }
+                Stepper(value: $intervalMinutes, in: (Api.minPollInterval / 60)...(Api.maxPollInterval / 60)) {
+                    RowLabel("Co \(intervalMinutes) min", icon: "timer", color: Theme.slate)
+                }
             } header: {
                 Text("Terminy")
             } footer: {
@@ -84,17 +104,23 @@ struct SettingsView: View {
 
             Section {
                 if hasCredentials {
-                    Label("Dane logowania zapisane", systemImage: "checkmark.seal")
+                    RowLabel("Dane logowania zapisane", icon: "checkmark.shield.fill", color: Theme.green)
                     Button("Usuń dane logowania", role: .destructive) {
                         Keychain.delete()
                         hasCredentials = false
                     }
                 }
-                TextField("Login lub e-mail", text: $pzUser)
-                    .textContentType(.username)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                SecureField("Hasło", text: $pzPassword).textContentType(.password)
+                HStack(spacing: 12) {
+                    IconBadge(systemName: "person.fill", color: Theme.slate)
+                    TextField("Login lub e-mail", text: $pzUser)
+                        .textContentType(.username)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                HStack(spacing: 12) {
+                    IconBadge(systemName: "key.fill", color: Theme.slate)
+                    SecureField("Hasło", text: $pzPassword).textContentType(.password)
+                }
                 Button(hasCredentials ? "Zmień dane logowania" : "Zapisz dane logowania") { saveCredentials() }
                     .disabled(pzUser.isEmpty || pzPassword.isEmpty)
             } header: {
@@ -104,7 +130,11 @@ struct SettingsView: View {
             }
 
             Section {
-                Button("Wyloguj (usuń sesję)", role: .destructive) { Task { await model.logout() } }
+                Button(role: .destructive) {
+                    Task { await model.logout() }
+                } label: {
+                    RowLabel("Wyloguj (usuń sesję)", icon: "rectangle.portrait.and.arrow.right", color: Theme.red)
+                }
             }
         }
         .navigationTitle("Ustawienia")
@@ -191,6 +221,26 @@ struct SettingsView: View {
     private func apply(_ profile: PkkProfile) {
         pkk = profile.pkkNumber
         if let id = StaticData.categoryId(forName: profile.categoryName, in: Catalog.categories) { category = id }
+    }
+}
+
+/// Settings row title with a colored icon badge.
+struct RowLabel: View {
+    let title: String
+    let icon: String
+    let color: Color
+
+    init(_ title: String, icon: String, color: Color) {
+        self.title = title
+        self.icon = icon
+        self.color = color
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            IconBadge(systemName: icon, color: color)
+            Text(title).foregroundStyle(.primary)
+        }
     }
 }
 

@@ -5,48 +5,42 @@ import UIKit
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
 
-    private static let timeFormat: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f
-    }()
-
-    private static let dateTimeFormat: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "dd.MM HH:mm"
-        return f
-    }()
-
     var body: some View {
         NavigationStack {
-            List {
-                statusSection
-                actionsSection
-                warningsSection
-                hitsSection
-                Section("Jak to działa na iPhonie") {
-                    Text("Gdy aplikacja jest otwarta, sprawdza co kilka minut. W tle iOS sam decyduje, kiedy ją wybudzić — zwykle co kilkanaście minut do kilku godzin. Sesja info-kierowca.pl wygasa po ok. godzinie; wtedy dostaniesz przypomnienie, a logowanie Profilem Zaufanym wypełnia się samo — wystarczy wpisać kod z SMS-a, który iOS podpowie nad klawiaturą.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if model.isDemo { DemoBanner() }
+                        HeroCard()
+                        QuickActions()
+                        if let best = model.bestSlot { BestSlotCard(slot: best) }
+                        TodoCard()
+                        SlotsSection().id("slots")
+                        WatchCard()
+                        LogCard()
+                        InfoFooter()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 32)
                 }
-                if !model.state.log.isEmpty {
-                    Section("Dziennik") {
-                        ForEach(Array(model.state.log.prefix(15).enumerated()), id: \.offset) { _, line in
-                            Text(line).font(.caption.monospaced())
-                        }
+                .onAppear {
+                    if model.initialScreen == "slots" {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo("slots", anchor: .top) }
                     }
                 }
             }
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Terminy WORD")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     NavigationLink {
                         SettingsView()
                     } label: {
-                        Image(systemName: "gearshape")
+                        Image(systemName: "gearshape.fill").font(.body.weight(.semibold))
                     }
                 }
             }
+            .navigationDestination(isPresented: $model.showSettings) { SettingsView() }
             .refreshable { await model.checkNow() }
             .sheet(item: $model.sheet) { sheet in
                 switch sheet {
@@ -55,140 +49,463 @@ struct ContentView: View {
                 }
             }
         }
+        .tint(Theme.blue)
     }
+}
 
-    private var statusColor: Color {
+// MARK: - Hero
+
+private struct HeroCard: View {
+    @EnvironmentObject private var model: AppModel
+
+    private enum Mood { case found, watching, attention, idle }
+
+    private var mood: Mood {
+        guard model.state.monitoring else {
+            return model.state.outcome == .slotFound ? .found : .idle
+        }
         switch model.state.outcome {
-        case .slotFound: return .green
-        case .noSession, .authExpired, .unexpected, .setupIncomplete: return .red
-        default: return .secondary
+        case .slotFound: return .found
+        case .noSession, .authExpired, .setupIncomplete, .unexpected, .networkError: return .attention
+        default: return .watching
         }
     }
 
-    private var statusSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Label(model.state.monitoring ? "Monitorowanie włączone" : "Monitorowanie wyłączone",
-                      systemImage: model.state.monitoring ? "dot.radiowaves.left.and.right" : "pause.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Text(model.state.outcome?.label ?? "Jeszcze nie sprawdzano").font(.title3.bold())
-                    if model.checking { ProgressView().padding(.leading, 4) }
+    private var colors: [Color] {
+        switch mood {
+        case .found: return [Theme.green, Theme.teal]
+        case .watching: return [Theme.blue, Theme.indigo]
+        case .attention: return [Theme.orange, Theme.red]
+        case .idle: return [Theme.slate, Theme.slateLight]
+        }
+    }
+
+    private var icon: String {
+        switch mood {
+        case .found: return "checkmark.seal.fill"
+        case .watching: return "binoculars.fill"
+        case .attention: return "exclamationmark.triangle.fill"
+        case .idle: return "pause.circle.fill"
+        }
+    }
+
+    private var eyebrow: String {
+        switch mood {
+        case .found: return "Znaleziono termin"
+        case .watching: return "Szukam terminów"
+        case .attention: return "Wymaga uwagi"
+        case .idle: return "Monitorowanie wyłączone"
+        }
+    }
+
+    private var title: String {
+        if mood == .idle && model.state.outcome == nil { return "Gotowy do startu" }
+        if mood == .found, let best = model.bestSlot {
+            return "\(best.dateTime.day.day) \(Theme.monthsLong[best.dateTime.day.month - 1]), \(String(format: "%02d:%02d", best.dateTime.hour, best.dateTime.minute))"
+        }
+        return model.state.outcome?.label ?? "Gotowy do startu"
+    }
+
+    private var subtitle: String {
+        if mood == .found, let best = model.bestSlot {
+            var s = "\(best.examType.label) · \(best.shortWordName)"
+            if let current = model.state.config?.currentSlotDate {
+                let gain = Theme.daysFromToday(current) - Theme.daysFromToday(best.dateTime.day)
+                if gain > 0 { s += "\n\(gain) dni wcześniej niż Twój obecny termin" }
+            }
+            return s
+        }
+        if mood == .idle && model.state.outcome == nil {
+            return "Ustaw ośrodki i datę obecnego egzaminu, zaloguj się i naciśnij Start."
+        }
+        return model.state.message
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center, spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 24, weight: .bold))
+                    .frame(width: 54, height: 54)
+                    .background(.white.opacity(0.2), in: Circle())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(eyebrow.uppercased())
+                        .font(.caption.weight(.bold))
+                        .tracking(0.8)
+                        .opacity(0.85)
+                    Text(title)
+                        .font(.system(.title2, design: .rounded).weight(.bold))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
                 }
-                .foregroundStyle(statusColor)
-                if !model.state.message.isEmpty { Text(model.state.message) }
+                Spacer(minLength: 0)
+                if model.checking { ProgressView().tint(.white) }
+            }
+
+            if !subtitle.isEmpty {
+                Text(subtitle).font(.callout.weight(.medium)).opacity(0.92)
+            }
+
+            FlowLayout(spacing: 8) {
                 if let last = model.state.lastCheckAt {
-                    Text("Ostatnie sprawdzenie: \(Self.dateTimeFormat.string(from: last))").font(.footnote)
+                    heroChip("clock.fill", "Sprawdzono \(Theme.time(last))")
                 }
                 if model.state.monitoring, let next = model.state.nextCheckAt, next > Date() {
-                    Text("Następne ok. \(Self.timeFormat.string(from: next)) (gdy aplikacja jest otwarta)").font(.footnote)
+                    heroChip("timer", "Następne \(Theme.time(next))")
                 }
-                Text(sessionText).font(.footnote)
-                if let config = model.state.config {
-                    Text("Obserwowane: \(config.organizationIds.map(Catalog.centerName).joined(separator: ", "))")
-                        .font(.footnote)
-                    Text("Obecny termin: \(config.currentSlotDate?.display ?? "—")").font(.footnote)
+                if model.hasSession {
+                    heroChip("checkmark.shield.fill", model.sessionExpiry.map { "Sesja do \(Theme.time($0))" } ?? "Zalogowano")
+                } else {
+                    heroChip("person.crop.circle.badge.exclamationmark", "Niezalogowano")
                 }
             }
-            .padding(.vertical, 4)
-        }
-    }
 
-    private var sessionText: String {
-        guard model.hasSession else { return "Sesja: brak — zaloguj się" }
-        guard let expiry = model.sessionExpiry else { return "Sesja: aktywna" }
-        return "Sesja: wygasa ok. \(Self.timeFormat.string(from: expiry))"
-    }
-
-    private var actionsSection: some View {
-        Section {
             Button {
                 if model.state.monitoring { model.stopMonitoring() } else { model.startMonitoring() }
             } label: {
-                Label(model.state.monitoring ? "Zatrzymaj monitorowanie" : "Start",
-                      systemImage: model.state.monitoring ? "stop.circle" : "play.circle")
+                HStack(spacing: 8) {
+                    Image(systemName: model.state.monitoring ? "stop.fill" : "play.fill")
+                    Text(model.state.monitoring ? "Zatrzymaj monitorowanie" : "Rozpocznij monitorowanie")
+                }
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .foregroundStyle(colors[0])
+                .background(.white, in: Capsule())
             }
+            .buttonStyle(PressableStyle())
             .disabled(!model.state.monitoring && !(model.state.config?.problems().isEmpty ?? false))
-            Button {
-                Task { await model.checkNow() }
-            } label: {
-                Label("Sprawdź teraz", systemImage: "arrow.clockwise")
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .background(
+            ZStack {
+                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                Circle().fill(.white.opacity(0.08)).frame(width: 220).offset(x: 140, y: -90)
+                Circle().fill(.white.opacity(0.06)).frame(width: 160).offset(x: -150, y: 110)
             }
-            .disabled(model.checking)
-            Button {
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .shadow(color: colors[0].opacity(0.35), radius: 18, x: 0, y: 10)
+        .padding(.top, 4)
+    }
+
+    private func heroChip(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.caption2.weight(.bold))
+            Text(text).font(.caption.weight(.semibold))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.white.opacity(0.18), in: Capsule())
+    }
+}
+
+// MARK: - Quick actions
+
+private struct QuickActions: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 12) {
+            tile("arrow.triangle.2.circlepath", "Sprawdź", Theme.blue) { Task { await model.checkNow() } }
+                .disabled(model.checking)
+            tile("calendar.badge.plus", "Rezerwacja", Theme.green) { model.sheet = .reservation }
+            tile(model.hasSession ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.plus",
+                 model.hasSession ? "Konto" : "Zaloguj", Theme.indigo) {
                 model.sheet = .login(auto: false)
-            } label: {
-                Label("Zaloguj się", systemImage: "person.crop.circle")
+            }
+        }
+    }
+
+    private func tile(_ icon: String, _ title: String, _ tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 46, height: 46)
+                    .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.primary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 3)
+        }
+        .buttonStyle(PressableStyle())
+    }
+}
+
+// MARK: - Best slot
+
+private struct BestSlotCard: View {
+    @EnvironmentObject private var model: AppModel
+    let slot: Slot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Pill(icon: "sparkles", text: "NAJLEPSZY TERMIN", tint: Theme.green, filled: true)
+                Spacer()
+                Text(Theme.relative(slot.dateTime.day)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.green)
+            }
+            HStack(spacing: 14) {
+                DateBadge(day: slot.dateTime.day, highlighted: true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(Theme.weekdays[Theme.weekdayIndex(slot.dateTime.day)].capitalized), godz. \(String(format: "%02d:%02d", slot.dateTime.hour, slot.dateTime.minute))")
+                        .font(.headline)
+                    Text(slot.wordName).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    HStack(spacing: 6) {
+                        Pill(icon: slot.examType == .practice ? "car.fill" : "book.fill", text: slot.examType.label, tint: Theme.blue)
+                        if let places = slot.places { Pill(icon: "person.2.fill", text: "\(places) wolne", tint: Theme.green) }
+                    }
+                }
             }
             Button {
                 model.sheet = .reservation
             } label: {
-                Label("Otwórz rezerwację", systemImage: "calendar")
+                Label("Zarezerwuj na info-kierowca.pl", systemImage: "arrow.up.right")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .foregroundStyle(.white)
+                    .background(LinearGradient(colors: [Theme.green, Theme.teal], startPoint: .leading, endPoint: .trailing), in: Capsule())
+            }
+            .buttonStyle(PressableStyle())
+        }
+        .card(padding: 18)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.green.opacity(0.35), lineWidth: 1.5))
+    }
+}
+
+// MARK: - To do
+
+private struct TodoCard: View {
+    @EnvironmentObject private var model: AppModel
+
+    private struct Item: Identifiable {
+        let id: String
+        let icon: String
+        let color: Color
+        let title: String
+        let detail: String
+        let action: () -> Void
+    }
+
+    private var items: [Item] {
+        var list: [Item] = []
+        let openSettings = {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        }
+        let problems = model.state.config?.problems() ?? ["numer PKK, ośrodki i rodzaj egzaminu"]
+        if !problems.isEmpty {
+            list.append(Item(id: "setup", icon: "slider.horizontal.3", color: Theme.blue, title: "Uzupełnij ustawienia",
+                             detail: problems.joined(separator: ", "), action: { model.showSettings = true }))
+        }
+        if !model.hasSession {
+            list.append(Item(id: "login", icon: "person.badge.key.fill", color: Theme.indigo, title: "Zaloguj się",
+                             detail: "Przez login.gov.pl — Profil Zaufany lub mObywatel",
+                             action: { model.sheet = .login(auto: Keychain.hasCredentials) }))
+        }
+        if !model.notificationsAllowed {
+            list.append(Item(id: "notify", icon: "bell.badge.fill", color: Theme.red, title: "Włącz powiadomienia",
+                             detail: "Inaczej nie dowiesz się o wolnym terminie", action: openSettings))
+        }
+        if UIApplication.shared.backgroundRefreshStatus != .available && !model.isDemo {
+            list.append(Item(id: "bg", icon: "arrow.triangle.2.circlepath", color: Theme.orange, title: "Odświeżanie w tle",
+                             detail: "Włącz je dla aplikacji w Ustawieniach iPhone'a", action: openSettings))
+        }
+        if !model.hasSession && !model.isDemo {
+            list.append(Item(id: "demo", icon: "play.rectangle.fill", color: Theme.slate, title: "Zobacz przykład",
+                             detail: "Tryb demonstracyjny z przykładowymi danymi", action: { model.enableDemo() }))
+        }
+        return list
+    }
+
+    var body: some View {
+        let list = items
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "Do zrobienia")
+                VStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { index, item in
+                        Button(action: item.action) {
+                            HStack(spacing: 14) {
+                                IconBadge(systemName: item.icon, color: item.color, size: 34)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                    Text(item.detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                            }
+                            .padding(.vertical, 11)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if index < list.count - 1 { Divider().padding(.leading, 48) }
+                    }
+                }
+                .card(padding: 14)
             }
         }
     }
+}
 
-    @ViewBuilder
-    private var warningsSection: some View {
-        let problems = model.state.config?.problems() ?? ["Uzupełnij ustawienia: numer PKK, ośrodki, rodzaj egzaminu"]
-        let backgroundOff = UIApplication.shared.backgroundRefreshStatus != .available
-        if !problems.isEmpty || !model.hasSession || !model.notificationsAllowed || backgroundOff {
-            Section("Do zrobienia") {
-                if !problems.isEmpty {
-                    NavigationLink {
-                        SettingsView()
-                    } label: {
-                        Label(problems.joined(separator: "\n"), systemImage: "exclamationmark.triangle")
-                    }
+// MARK: - Slots
+
+private struct SlotsSection: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        let hits = model.state.hits
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Znalezione terminy", trailing: hits.isEmpty ? nil : "\(hits.count)")
+            if hits.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "calendar.badge.clock").font(.system(size: 34)).foregroundStyle(Theme.slateLight)
+                    Text("Tu pojawią się wolne terminy").font(.subheadline.weight(.semibold))
+                    Text("Powiadomię Cię, gdy znajdę termin wcześniejszy niż Twój obecny.")
+                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
-                if !model.hasSession {
-                    Button {
-                        model.sheet = .login(auto: Keychain.hasCredentials)
-                    } label: {
-                        Label("Nie jesteś zalogowany do info-kierowca.pl", systemImage: "exclamationmark.triangle")
-                    }
-                }
-                if !model.notificationsAllowed {
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                    } label: {
-                        Label("Włącz powiadomienia — inaczej nie dowiesz się o terminie", systemImage: "bell.slash")
-                    }
-                }
-                if backgroundOff {
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                    } label: {
-                        Label("Włącz „Odświeżanie w tle” dla aplikacji", systemImage: "arrow.triangle.2.circlepath")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .card()
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(hits.prefix(30)) { slot in
+                        SlotRow(slot: slot, better: slot.isBetter(than: model.state.config?.currentSlotDate))
                     }
                 }
             }
         }
     }
+}
 
-    @ViewBuilder
-    private var hitsSection: some View {
-        if !model.state.hits.isEmpty {
-            Section {
-                ForEach(model.state.hits.prefix(30)) { slot in
-                    let better = slot.isBetter(than: model.state.config?.currentSlotDate)
-                    Button {
-                        model.sheet = .reservation
-                    } label: {
-                        HStack(alignment: .top) {
-                            Image(systemName: better ? "star.fill" : "circle")
-                                .foregroundStyle(better ? Color.yellow : Color.secondary)
-                            Text(slot.describe).fontWeight(better ? .semibold : .regular)
+private struct SlotRow: View {
+    @EnvironmentObject private var model: AppModel
+    let slot: Slot
+    let better: Bool
+
+    var body: some View {
+        Button {
+            model.sheet = .reservation
+        } label: {
+            HStack(spacing: 14) {
+                DateBadge(day: slot.dateTime.day, highlighted: better)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Text("\(Theme.weekdaysShort[Theme.weekdayIndex(slot.dateTime.day)]) \(String(format: "%02d:%02d", slot.dateTime.hour, slot.dateTime.minute))")
+                            .font(.headline)
+                        if better { Image(systemName: "star.fill").font(.caption).foregroundStyle(Theme.amber) }
+                    }
+                    Text(slot.shortWordName).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Pill(icon: slot.examType == .practice ? "car.fill" : "book.fill", text: slot.examType.label,
+                             tint: better ? Theme.blue : .secondary)
+                        if let places = slot.places {
+                            Pill(icon: "person.2.fill", text: "\(places)", tint: better ? Theme.green : .secondary)
+                        }
+                        Pill(icon: nil, text: Theme.relative(slot.dateTime.day), tint: .secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+            }
+            .card(padding: 12)
+            .opacity(better ? 1 : 0.75)
+        }
+        .buttonStyle(PressableStyle())
+    }
+}
+
+// MARK: - What is watched
+
+private struct WatchCard: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if let config = model.state.config {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "Obserwujesz")
+                VStack(alignment: .leading, spacing: 14) {
+                    FlowLayout(spacing: 8) {
+                        ForEach(config.organizationIds, id: \.self) { id in
+                            Pill(icon: "mappin.circle.fill", text: Catalog.centerName(id), tint: Theme.blue)
                         }
                     }
-                    .foregroundStyle(.primary)
+                    Divider()
+                    row("calendar", Theme.red, "Obecny termin", config.currentSlotDate?.display ?? "brak — każdy pasujący")
+                    row("calendar.badge.clock", Theme.orange, "Szukam od",
+                        searchStartDate(config.searchStartDate, today: LocalDay.today()).display)
+                    row("clock", Theme.indigo, "Godziny", "\(config.earliestHour):00 – \(config.latestHour):00")
+                    row(config.examTypes.contains(.practice) ? "car.fill" : "book.fill", Theme.green, "Egzamin",
+                        config.examTypes.map(\.label).sorted().joined(separator: " i "))
                 }
-            } header: {
-                Text("Znalezione terminy (\(model.state.hits.count))")
-            } footer: {
-                Text("★ = wcześniej niż Twój obecny termin. Dotknij, aby otworzyć rezerwację.")
+                .card()
             }
         }
+    }
+
+    private func row(_ icon: String, _ color: Color, _ title: String, _ value: String) -> some View {
+        HStack(spacing: 12) {
+            IconBadge(systemName: icon, color: color, size: 28)
+            Text(title).font(.subheadline)
+            Spacer()
+            Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+// MARK: - Log, footer, demo
+
+private struct LogCard: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var expanded = false
+
+    var body: some View {
+        if !model.state.log.isEmpty {
+            DisclosureGroup(isExpanded: $expanded) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(model.state.log.prefix(20).enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8)
+            } label: {
+                Label("Dziennik", systemImage: "list.bullet.rectangle").font(.subheadline.weight(.semibold))
+            }
+            .card()
+        }
+    }
+}
+
+private struct InfoFooter: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle.fill").foregroundStyle(Theme.slateLight)
+            Text("Gdy aplikacja jest otwarta, sprawdza co kilka minut. W tle iOS sam decyduje, kiedy ją wybudzić. Sesja info-kierowca.pl trwa ok. godzinę — przypomnę Ci o ponownym logowaniu.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 6)
+    }
+}
+
+private struct DemoBanner: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "play.rectangle.fill").foregroundStyle(Theme.indigo)
+            Text("Tryb demonstracyjny — przykładowe dane").font(.footnote.weight(.semibold))
+            Spacer()
+            Button("Zakończ") { model.disableDemo() }.font(.footnote.weight(.bold))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Theme.indigo.opacity(0.12), in: Capsule())
     }
 }

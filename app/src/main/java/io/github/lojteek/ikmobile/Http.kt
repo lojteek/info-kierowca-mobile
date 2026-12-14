@@ -86,6 +86,7 @@ object Session {
     }
 
     fun present(): Boolean {
+        if (Demo.active) return true
         val c = cookies()
         return Api.SESSION_COOKIES.all { !c[it].isNullOrEmpty() }
     }

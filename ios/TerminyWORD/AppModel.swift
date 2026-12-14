@@ -74,9 +74,15 @@ final class AppModel: ObservableObject {
 
     @Published var state: PersistedState { didSet { save() } }
     @Published var sheet: Sheet?
+    @Published var showSettings = false
     @Published private(set) var checking = false
     @Published private(set) var hasSession = false
     @Published private(set) var notificationsAllowed = true
+    /// Sample data instead of the real account: for trying the app out, App Review and screenshots.
+    @Published private(set) var isDemo = false
+
+    /// Screen to open at launch (`-screen settings|slots|login`), used for screenshots.
+    let initialScreen = UserDefaults.standard.string(forKey: "screen")
 
     private var timer: Timer?
     private var isActive = false
@@ -88,9 +94,16 @@ final class AppModel: ObservableObject {
         } else {
             state = PersistedState()
         }
+        if UserDefaults.standard.bool(forKey: "demo") || ProcessInfo.processInfo.arguments.contains("-demo") { enableDemo() }
+        switch initialScreen {
+        case "settings": showSettings = true
+        case "login": sheet = .login(auto: false)
+        default: break
+        }
     }
 
     private func save() {
+        guard !isDemo else { return }
         if let data = try? JSONEncoder().encode(state) { UserDefaults.standard.set(data, forKey: Self.defaultsKey) }
     }
 
@@ -100,12 +113,63 @@ final class AppModel: ObservableObject {
         state.log = Array((["\(f.string(from: Date()))  \(line)"] + state.log).prefix(60))
     }
 
+    /// The earliest slot that beats the current booking.
+    var bestSlot: Slot? { state.hits.first { $0.isBetter(than: state.config?.currentSlotDate) } }
+
+    func enableDemo() {
+        isDemo = true
+        state = Self.demoState()
+        hasSession = true
+        notificationsAllowed = true
+    }
+
+    func disableDemo() {
+        isDemo = false
+        if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
+           let decoded = try? JSONDecoder().decode(PersistedState.self, from: data) {
+            state = decoded
+        } else {
+            state = PersistedState()
+        }
+        Task {
+            hasSession = await CookieJar.hasSession()
+            notificationsAllowed = await Notifier.isAuthorized()
+        }
+    }
+
+    static func demoState() -> PersistedState {
+        let today = LocalDay.today()
+        func slot(_ word: Int, _ name: String, _ type: ExamType, _ days: Int, _ h: Int, _ m: Int, _ places: Int) -> Slot {
+            Slot(wordId: word, wordName: name, examType: type,
+                 dateTime: SlotDateTime(day: today.adding(days: days), hour: h, minute: m), places: places, examId: nil)
+        }
+        var s = PersistedState()
+        s.config = MonitorConfig(organizationIds: [26, 25], category: 5, profileNumber: "00000000000000000000",
+                                 examTypes: [.practice], currentSlotDate: today.adding(days: 42),
+                                 searchStartDate: nil, earliestHour: 7, latestHour: 18)
+        s.monitoring = true
+        s.sessionCapturedAt = Date().addingTimeInterval(-14 * 60)
+        s.lastCheckAt = Date().addingTimeInterval(-2 * 60)
+        s.nextCheckAt = Date().addingTimeInterval(5 * 60)
+        s.hits = [
+            slot(26, "WORD Warszawa M/E Bemowo", .practice, 6, 10, 20, 1),
+            slot(25, "WORD Warszawa M/E Odlewnicza", .practice, 11, 8, 0, 3),
+            slot(26, "WORD Warszawa M/E Bemowo", .practice, 15, 13, 30, 2),
+            slot(25, "WORD Warszawa M/E Odlewnicza", .practice, 48, 9, 10, 4),
+        ]
+        s.outcome = .slotFound
+        s.message = s.hits[0].describe
+        s.log = ["Jest wcześniejszy termin!: \(s.hits[0].describe)", "Brak wcześniejszych terminów", "Zalogowano", "Monitorowanie uruchomione"]
+        return s
+    }
+
     var sessionExpiry: Date? { state.sessionCapturedAt?.addingTimeInterval(Api.sessionLifetime) }
 
     // MARK: Lifecycle
 
     func sceneBecameActive() {
         isActive = true
+        if isDemo { return }
         Task {
             hasSession = await CookieJar.hasSession()
             notificationsAllowed = await Notifier.isAuthorized()
@@ -141,6 +205,7 @@ final class AppModel: ObservableObject {
         state.authNotified = false
         state.nextCheckAt = nil
         log("Monitorowanie uruchomione")
+        if isDemo { return }
         Task {
             notificationsAllowed = await Notifier.requestAuthorization()
             await checkNow()
@@ -215,6 +280,14 @@ final class AppModel: ObservableObject {
     @discardableResult
     func checkNow() async -> Outcome? {
         guard !checking else { return nil }
+        if isDemo {
+            checking = true
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            checking = false
+            state.lastCheckAt = Date()
+            state.nextCheckAt = Date().addingTimeInterval(TimeInterval(Api.defaultPollInterval))
+            return state.outcome
+        }
         checking = true
         let outcome = await runCheck()
         checking = false

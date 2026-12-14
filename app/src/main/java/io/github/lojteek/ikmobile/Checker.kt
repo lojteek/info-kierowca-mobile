@@ -35,6 +35,11 @@ class Checker(private val context: Context) {
     }
 
     fun run(): Outcome {
+        // Sample data only: never touch the network or the real account.
+        if (Demo.active) {
+            store.lastCheckAt = System.currentTimeMillis()
+            return Outcome.entries.firstOrNull { it.name == store.outcome } ?: Outcome.NO_SLOT
+        }
         val config = store.config
         if (config == null || config.problems().isNotEmpty()) {
             return finish(Outcome.SETUP_INCOMPLETE, config?.problems()?.joinToString("; ") ?: "")

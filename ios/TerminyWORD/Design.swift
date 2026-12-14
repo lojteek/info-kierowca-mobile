@@ -1,0 +1,194 @@
+import IKCore
+import SwiftUI
+
+/// Colors and small building blocks shared by all screens.
+enum Theme {
+    static let blue = Color(red: 0.13, green: 0.36, blue: 0.85)
+    static let indigo = Color(red: 0.29, green: 0.25, blue: 0.85)
+    static let green = Color(red: 0.05, green: 0.62, blue: 0.43)
+    static let teal = Color(red: 0.07, green: 0.71, blue: 0.62)
+    static let orange = Color(red: 0.96, green: 0.52, blue: 0.10)
+    static let amber = Color(red: 0.98, green: 0.71, blue: 0.16)
+    static let red = Color(red: 0.90, green: 0.26, blue: 0.24)
+    static let slate = Color(red: 0.33, green: 0.40, blue: 0.52)
+    static let slateLight = Color(red: 0.50, green: 0.57, blue: 0.68)
+
+    static let background = Color(.systemGroupedBackground)
+    static let card = Color(.secondarySystemGroupedBackground)
+
+    static let months = ["STY", "LUT", "MAR", "KWI", "MAJ", "CZE", "LIP", "SIE", "WRZ", "PAŹ", "LIS", "GRU"]
+    static let monthsLong = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
+                             "września", "października", "listopada", "grudnia"]
+    static let weekdays = ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"]
+    static let weekdaysShort = ["nd.", "pon.", "wt.", "śr.", "czw.", "pt.", "sob."]
+
+    static func weekdayIndex(_ day: LocalDay) -> Int {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = LocalDay.warsaw
+        return cal.component(.weekday, from: day.date()) - 1
+    }
+
+    static func daysFromToday(_ day: LocalDay) -> Int {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = LocalDay.warsaw
+        return cal.dateComponents([.day], from: LocalDay.today().date(), to: day.date()).day ?? 0
+    }
+
+    static func relative(_ day: LocalDay) -> String {
+        let n = daysFromToday(day)
+        switch n {
+        case ..<1: return "dziś"
+        case 1: return "jutro"
+        default: return "za \(n) dni"
+        }
+    }
+
+    static func time(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f.string(from: date)
+    }
+}
+
+struct CardModifier: ViewModifier {
+    var padding: CGFloat = 16
+
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: .black.opacity(0.06), radius: 12, x: 0, y: 4)
+    }
+}
+
+extension View {
+    func card(padding: CGFloat = 16) -> some View { modifier(CardModifier(padding: padding)) }
+}
+
+/// Small rounded square with a white symbol, like in the iOS Settings app.
+struct IconBadge: View {
+    let systemName: String
+    let color: Color
+    var size: CGFloat = 30
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: size * 0.48, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(
+                LinearGradient(colors: [color.opacity(0.85), color], startPoint: .top, endPoint: .bottom),
+                in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            )
+    }
+}
+
+struct SectionTitle: View {
+    let title: String
+    var trailing: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.title3.weight(.bold))
+            Spacer()
+            if let trailing { Text(trailing).font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 8)
+    }
+}
+
+/// Capsule with an icon and short text.
+struct Pill: View {
+    let icon: String?
+    let text: String
+    var tint: Color = .secondary
+    var filled = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let icon { Image(systemName: icon).font(.caption2.weight(.bold)) }
+            Text(text).font(.caption.weight(.semibold))
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .foregroundStyle(filled ? Color.white : tint)
+        .background(filled ? tint : tint.opacity(0.13), in: Capsule())
+    }
+}
+
+/// A tear-off calendar page: month on top, day number below.
+struct DateBadge: View {
+    let day: LocalDay
+    var highlighted: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(Theme.months[day.month - 1])
+                .font(.system(size: 11, weight: .heavy))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 3)
+                .foregroundStyle(.white)
+                .background(highlighted ? Theme.green : Theme.slateLight)
+            Text("\(day.day)")
+                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(.primary)
+        }
+        .frame(width: 54, height: 58)
+        .background(Color(.tertiarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(highlighted ? Theme.green.opacity(0.5) : Color.secondary.opacity(0.15), lineWidth: 1)
+        )
+    }
+}
+
+/// Lays out children left to right, wrapping to new lines.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0, maxX: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width {
+                x = 0
+                y += lineHeight + spacing
+                lineHeight = 0
+            }
+            x += size.width + spacing
+            maxX = max(maxX, x - spacing)
+            lineHeight = max(lineHeight, size.height)
+        }
+        return CGSize(width: min(maxX, width), height: y + lineHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, lineHeight: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += lineHeight + spacing
+                lineHeight = 0
+            }
+            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+    }
+}
+
+/// Button style with a gentle press effect.
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}

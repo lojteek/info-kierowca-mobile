@@ -7,8 +7,6 @@ import android.app.DatePickerDialog
 import android.os.Bundle
 import android.text.InputType
 import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -16,6 +14,7 @@ import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import android.view.View
 import io.github.lojteek.ikmobile.Ui.addFull
 import io.github.lojteek.ikmobile.Ui.addWeighted
 import io.github.lojteek.ikmobile.core.Api
@@ -30,11 +29,10 @@ class SettingsActivity : Activity() {
 
     private lateinit var pkk: EditText
     private lateinit var category: Spinner
-    private lateinit var theory: CheckBox
-    private lateinit var practice: CheckBox
-    private lateinit var centersButton: Button
-    private lateinit var currentDateButton: Button
-    private lateinit var startDateButton: Button
+    private lateinit var theory: Switch
+    private lateinit var practice: Switch
+    private lateinit var currentDateButton: TextView
+    private lateinit var startDateButton: TextView
     private lateinit var hourFrom: EditText
     private lateinit var hourTo: EditText
     private lateinit var interval: EditText
@@ -47,114 +45,217 @@ class SettingsActivity : Activity() {
     private var currentSlotDate: LocalDate? = null
     private var searchStartDate: LocalDate? = null
 
+    private lateinit var pal: Palette
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
+        pal = Ui.palette(this)
+        Ui.styleWindow(this)
         val config = store.config
         val categories = Catalog.categories(this)
-        val c = Ui.column(this)
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, dp(16), dp(32))
+        }
+        val saveTop = Ui.text(this, "Zapisz", 16f, bold = true, color = Palette.BLUE).apply {
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = Ui.rounded(Palette.alpha(Palette.BLUE, 0.12f), dp(50).toFloat())
+            setOnClickListener { save() }
+        }
+        c.addFull(Ui.topBar(this, "Ustawienia", back = true, trailing = saveTop)).also { it.setPadding(0, dp(14), 0, dp(6)) }
 
         // Exam.
-        c.addFull(Ui.header(this, "Twój egzamin"))
-        c.addFull(Ui.text(this, "Numer PKK (profil kandydata na kierowcę)", 13f))
-        pkk = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
+        section(c, "Twój egzamin")
+        val exam = Ui.card(this, 14)
+        pkk = field("Numer PKK (20 cyfr)", InputType.TYPE_CLASS_NUMBER).apply {
             setText(config?.profileNumber?.takeIf { it.isNotBlank() } ?: store.prefs.getString("prefill_pkk", "") ?: "")
         }
-        c.addFull(pkk)
-        c.addFull(Ui.button(this, "Pobierz PKK i kategorię z konta") { fetchProfiles() })
-        c.addFull(Ui.text(this, "Kategoria", 13f))
+        exam.addFull(labeled(R.drawable.ic_person, Palette.BLUE, "Numer PKK", pkk))
+        exam.addFull(secondaryButton("Pobierz PKK i kategorię z konta", R.drawable.ic_login) { fetchProfiles() }, 10)
         category = Spinner(this).apply {
             adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_dropdown_item, categories.map { it.label })
             val wanted = config?.category ?: store.prefs.getInt("prefill_category", 5)
             setSelection(categories.indexOfFirst { it.id == wanted }.coerceAtLeast(0))
+            background = Ui.rounded(pal.cardAlt, dp(14).toFloat())
+            setPadding(dp(8), dp(6), dp(8), dp(6))
         }
-        c.addFull(category)
-        val types = Ui.row(this)
-        theory = CheckBox(this).apply { text = "Teoria"; isChecked = config?.examTypes?.contains(ExamType.THEORETICAL) ?: true }
-        practice = CheckBox(this).apply { text = "Praktyka"; isChecked = config?.examTypes?.contains(ExamType.PRACTICE) ?: false }
-        types.addWeighted(theory)
-        types.addWeighted(practice)
-        c.addFull(types)
+        exam.addFull(labeled(R.drawable.ic_car, Palette.TEAL, "Kategoria", category), 14)
+        exam.addFull(Ui.divider(this), 14)
+        theory = switch(config?.examTypes?.contains(ExamType.THEORETICAL) ?: true)
+        practice = switch(config?.examTypes?.contains(ExamType.PRACTICE) ?: false)
+        exam.addFull(switchRow(R.drawable.ic_book, Palette.ORANGE, "Egzamin teoretyczny", theory), 6)
+        exam.addFull(switchRow(R.drawable.ic_car, Palette.GREEN, "Egzamin praktyczny", practice))
+        c.addFull(exam)
 
         // Centers.
-        c.addFull(Ui.header(this, "Ośrodki WORD (1–${Api.SEARCH_ORG_ID_COUNT})"))
+        section(c, "Ośrodki WORD (1–${Api.SEARCH_ORG_ID_COUNT})")
+        val centersCard = Ui.card(this, 14)
         selectedCenters = config?.organizationIds?.toMutableList() ?: mutableListOf()
-        centersButton = Ui.button(this, "") { pickCenters() }
-        c.addFull(centersButton)
+        centersChips = FlowLayout(this, dp(8))
+        centersCard.addFull(centersChips)
+        centersCard.addFull(secondaryButton("Wybierz ośrodki", R.drawable.ic_location) { pickCenters() }, 12)
+        c.addFull(centersCard)
         updateCentersButton()
 
         // Dates.
-        c.addFull(Ui.header(this, "Terminy"))
+        section(c, "Terminy")
+        val dates = Ui.card(this, 14)
         currentSlotDate = config?.currentSlotDate
         searchStartDate = config?.searchStartDate
-        c.addFull(Ui.text(this, "Data egzaminu, na który już jesteś zapisany — powiadomię tylko o wcześniejszych. Puste = każdy pasujący termin.", 13f))
-        currentDateButton = Ui.button(this, "") { pickDate(currentSlotDate) { currentSlotDate = it; updateDateButtons() } }
-        c.addFull(dateRow(currentDateButton) { currentSlotDate = null; updateDateButtons() })
-        c.addFull(Ui.text(this, "Najwcześniejsza akceptowalna data (opcjonalnie; serwis pozwala szukać od pojutrza).", 13f))
-        startDateButton = Ui.button(this, "") { pickDate(searchStartDate) { searchStartDate = it; updateDateButtons() } }
-        c.addFull(dateRow(startDateButton) { searchStartDate = null; updateDateButtons() })
+        currentDateButton = dateValue { pickDate(currentSlotDate) { currentSlotDate = it; updateDateButtons() } }
+        dates.addFull(dateRow(R.drawable.ic_event, Palette.RED, "Obecny termin", currentDateButton) { currentSlotDate = null; updateDateButtons() })
+        dates.addFull(hint("Powiadomię tylko o wcześniejszych. Puste = każdy pasujący termin."))
+        startDateButton = dateValue { pickDate(searchStartDate) { searchStartDate = it; updateDateButtons() } }
+        dates.addFull(dateRow(R.drawable.ic_calendar, Palette.INDIGO, "Szukaj od", startDateButton) { searchStartDate = null; updateDateButtons() }, 10)
+        dates.addFull(hint("Opcjonalnie; serwis pozwala szukać od pojutrza."))
         updateDateButtons()
+        dates.addFull(Ui.divider(this), 12)
 
-        c.addFull(Ui.text(this, "Godziny egzaminu: od – do", 13f))
-        val hours = Ui.row(this)
         hourFrom = numberField((config?.earliestHour ?: 0).toString())
         hourTo = numberField((config?.latestHour ?: 24).toString())
+        val hours = Ui.row(this)
         hours.addWeighted(hourFrom)
-        hours.addView(Ui.text(this, "  –  "))
+        hours.addView(Ui.text(this, "–", 18f, bold = true, color = pal.secondary).apply { setPadding(dp(10), 0, dp(10), 0) })
         hours.addWeighted(hourTo)
-        c.addFull(hours)
-
-        c.addFull(Ui.text(this, "Sprawdzaj co (minut, 5–30). Serwis pozwala na ok. 10 wyszukiwań na godzinę.", 13f))
+        dates.addFull(labeled(R.drawable.ic_schedule, Palette.AMBER, "Godziny egzaminu (od – do)", hours), 12)
         interval = numberField(((config?.pollIntervalSeconds ?: Api.DEFAULT_POLL_INTERVAL_SECONDS) / 60).toString())
-        c.addFull(interval)
+        dates.addFull(labeled(R.drawable.ic_timer, Palette.SLATE, "Sprawdzaj co (minut, 5–30)", interval), 12)
+        dates.addFull(hint("Serwis pozwala na ok. 10 wyszukiwań na godzinę."))
+        c.addFull(dates)
 
         // Profil Zaufany.
-        c.addFull(Ui.header(this, "Automatyczne logowanie (Profil Zaufany)"))
-        c.addFull(
-            Ui.text(
-                this,
+        section(c, "Automatyczne logowanie")
+        val pz = Ui.card(this, 14)
+        pz.addFull(
+            hint(
                 "Sesja info-kierowca.pl wygasa po ok. godzinie. Z zapisanym loginem Profilu Zaufanego aplikacja " +
                     "loguje się sama w tle i odczytuje kod z SMS-a, który przychodzi na ten telefon. " +
                     "Hasło jest szyfrowane kluczem z Android Keystore i nie opuszcza telefonu.",
-                13f,
-            ),
+            ).apply { setPadding(0, 0, 0, dp(10)) },
         )
-        autoRelogin = Switch(this).apply { text = "Loguj automatycznie"; isChecked = store.autoRelogin }
-        c.addFull(autoRelogin)
-        pzState = Ui.text(this, "", 13f)
-        c.addFull(pzState)
-        pzUser = EditText(this).apply { hint = "Login lub e-mail Profilu Zaufanego"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
-        pzPass = EditText(this).apply { hint = "Hasło"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        c.addFull(pzUser)
-        c.addFull(pzPass)
+        autoRelogin = switch(store.autoRelogin)
+        pz.addFull(switchRow(R.drawable.ic_key, Palette.INDIGO, "Loguj automatycznie", autoRelogin))
+        pzState = Ui.text(this, "", 13f, medium = true)
+        pz.addFull(pzState, 8)
+        pzUser = field("Login lub e-mail Profilu Zaufanego", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        pzPass = field("Hasło", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        pz.addFull(pzUser, 10)
+        pz.addFull(pzPass, 8)
         val pzButtons = Ui.row(this)
-        pzButtons.addWeighted(Ui.button(this, "Zapisz dane PZ") { saveCredentials() })
-        pzButtons.addWeighted(Ui.button(this, "Usuń") {
+        pzButtons.addWeighted(secondaryButton("Zapisz dane", R.drawable.ic_check) { saveCredentials() })
+        pzButtons.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
+        pzButtons.addWeighted(secondaryButton("Usuń", R.drawable.ic_close, Palette.RED) {
             Credentials.clear(this)
             updatePzState()
         })
-        c.addFull(pzButtons)
+        pz.addFull(pzButtons, 12)
+        c.addFull(pz)
         updatePzState()
 
-        c.addFull(Ui.button(this, "Zapisz ustawienia") { save() }, 24)
+        c.addFull(
+            Ui.pillButton(
+                this, "Wyloguj (usuń sesję)", R.drawable.ic_logout, Ui.rounded(Palette.alpha(Palette.RED, 0.12f), dp(50).toFloat()), Palette.RED,
+            ) {
+                Session.clear()
+                store.sessionCapturedAt = 0
+                store.log("Sesja usunięta")
+                Toast.makeText(this, "Wylogowano", Toast.LENGTH_SHORT).show()
+            },
+            20,
+        )
+        c.addFull(
+            Ui.pillButton(
+                this, "Zapisz ustawienia", R.drawable.ic_check,
+                Ui.gradient(intArrayOf(Palette.BLUE, Palette.INDIGO), dp(50).toFloat()), 0xFFFFFFFF.toInt(),
+            ) { save() },
+            12,
+        )
 
-        setContentView(ScrollView(this).apply { addView(c) })
+        setContentView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(c) })
     }
 
-    private fun numberField(value: String) = EditText(this).apply {
-        inputType = InputType.TYPE_CLASS_NUMBER
+    private lateinit var centersChips: FlowLayout
+
+    private fun dp(v: Int) = Ui.dp(this, v)
+
+    private fun section(parent: LinearLayout, title: String) {
+        parent.addFull(
+            Ui.text(this, title.uppercase(), 13f, bold = true, color = pal.secondary).apply {
+                letterSpacing = 0.06f
+                setPadding(dp(6), dp(18), 0, dp(8))
+            },
+        )
+    }
+
+    private fun hint(value: String) = Ui.text(this, value, 12.5f, color = pal.secondary).apply { setPadding(dp(4), dp(6), 0, 0) }
+
+    private fun field(hintText: String, type: Int) = EditText(this).apply {
+        hint = hintText
+        inputType = type
+        setTextColor(pal.text)
+        setHintTextColor(pal.tertiary)
+        textSize = 16f
+        background = Ui.rounded(pal.cardAlt, dp(14).toFloat())
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+    }
+
+    private fun numberField(value: String) = field("", InputType.TYPE_CLASS_NUMBER).apply {
         setText(value)
+        gravity = android.view.Gravity.CENTER
     }
 
-    private fun dateRow(button: Button, onClear: () -> Unit): LinearLayout = Ui.row(this).apply {
-        addWeighted(button, 3f)
-        addWeighted(Ui.button(this@SettingsActivity, "Wyczyść") { onClear() }, 1f)
+    private fun switch(checked: Boolean) = Switch(this).apply {
+        isChecked = checked
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        thumbTintList = android.content.res.ColorStateList(states, intArrayOf(Palette.BLUE, 0xFFFFFFFF.toInt()))
+        trackTintList = android.content.res.ColorStateList(states, intArrayOf(Palette.alpha(Palette.BLUE, 0.5f), pal.tertiary))
     }
+
+    private fun switchRow(icon: Int, color: Int, label: String, sw: Switch): LinearLayout = Ui.row(this).apply {
+        setPadding(0, dp(6), 0, dp(6))
+        addView(Ui.iconBadge(this@SettingsActivity, icon, color, 30))
+        addWeighted(Ui.text(this@SettingsActivity, label, 16f).apply { setPadding(dp(12), 0, 0, 0) })
+        addView(sw)
+        setOnClickListener { sw.toggle() }
+    }
+
+    private fun labeled(icon: Int, color: Int, label: String, control: android.view.View): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val head = Ui.row(this@SettingsActivity)
+            head.addView(Ui.iconBadge(this@SettingsActivity, icon, color, 26))
+            head.addWeighted(Ui.text(this@SettingsActivity, label, 14f, medium = true).apply { setPadding(dp(10), 0, 0, 0) })
+            addFull(head)
+            addFull(control, 8)
+        }
+
+    private fun secondaryButton(label: String, icon: Int, tint: Int = Palette.BLUE, onClick: () -> Unit) =
+        Ui.pillButton(this, label, icon, Ui.rounded(Palette.alpha(tint, 0.12f), dp(50).toFloat()), tint, onClick).apply {
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+        }
+
+    private fun dateValue(onClick: () -> Unit) = Ui.text(this, "", 15f, bold = true, color = Palette.BLUE).apply {
+        background = Ui.rounded(Palette.alpha(Palette.BLUE, 0.1f), dp(12).toFloat())
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        setOnClickListener { onClick() }
+    }
+
+    private fun dateRow(icon: Int, color: Int, label: String, value: TextView, onClear: () -> Unit): LinearLayout =
+        Ui.row(this).apply {
+            addView(Ui.iconBadge(this@SettingsActivity, icon, color, 30))
+            addWeighted(Ui.text(this@SettingsActivity, label, 16f).apply { setPadding(dp(12), 0, 0, 0) })
+            addView(value)
+            val clear = Ui.icon(this@SettingsActivity, R.drawable.ic_close, pal.tertiary, 20).apply {
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+                setOnClickListener { onClear() }
+            }
+            addView(clear, LinearLayout.LayoutParams(dp(32), dp(32)).apply { leftMargin = dp(6) })
+        }
 
     private fun updateDateButtons() {
-        currentDateButton.text = "Obecny termin: ${currentSlotDate?.let { Ui.date(it) } ?: "nie podano"}"
-        startDateButton.text = "Szukaj od: ${searchStartDate?.let { Ui.date(it) } ?: "jak najwcześniej"}"
+        currentDateButton.text = currentSlotDate?.let { Ui.date(it) } ?: "nie podano"
+        startDateButton.text = searchStartDate?.let { Ui.date(it) } ?: "jak najwcześniej"
     }
 
     private fun pickDate(initial: LocalDate?, onPicked: (LocalDate) -> Unit) {
@@ -163,8 +264,11 @@ class SettingsActivity : Activity() {
     }
 
     private fun updateCentersButton() {
-        centersButton.text = if (selectedCenters.isEmpty()) "Wybierz ośrodki…" else
-            selectedCenters.joinToString("\n") { Catalog.centerName(this, it) }
+        centersChips.removeAllViews()
+        if (selectedCenters.isEmpty()) {
+            centersChips.addView(Ui.text(this, "Nie wybrano jeszcze ośrodka", 14f, color = pal.secondary))
+        }
+        selectedCenters.forEach { centersChips.addView(Ui.pill(this, R.drawable.ic_location, Catalog.centerName(this, it), Palette.BLUE)) }
     }
 
     private fun pickCenters() {
@@ -193,7 +297,9 @@ class SettingsActivity : Activity() {
     }
 
     private fun updatePzState() {
-        pzState.text = if (Credentials.has(this)) "✓ Dane logowania zapisane. Wpisz nowe, aby je zmienić." else "Brak zapisanych danych."
+        val saved = Credentials.has(this)
+        pzState.text = if (saved) "✓ Dane logowania zapisane. Wpisz nowe, aby je zmienić." else "Brak zapisanych danych."
+        pzState.setTextColor(if (saved) Palette.GREEN else pal.secondary)
     }
 
     private fun saveCredentials() {
