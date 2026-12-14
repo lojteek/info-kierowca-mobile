@@ -218,7 +218,7 @@ class WebActivity : Activity() {
         val app = applicationContext
         thread {
             val ok = Http.request(app, Api.REFRESH_URL).status in listOf(200, 204)
-            val profiles = if (ok) StaticData.parsePkkProfiles(Http.request(app, Api.PKK_PROFILES_URL).body) else emptyList()
+            val profiles = if (ok) ConfigUi.loadProfiles(app).first else emptyList()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (!ok) {

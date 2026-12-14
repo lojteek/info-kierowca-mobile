@@ -176,14 +176,52 @@ public enum StaticData {
         return categories.first { $0.code.replacingOccurrences(of: " ", with: "").uppercased() == wanted }?.id
     }
 
+    static let pkkKeys: Set<String> = ["pkknumber", "pkk", "pkkno", "numerpkk", "nrpkk", "profilenumber"]
+    static let categoryKeys: Set<String> = ["categoryname", "category", "categorycode", "kategoria", "drivinglicensecategory"]
+
     /// Keeps only the PKK number and category of each profile; the endpoint also returns
-    /// PESEL, name and birth date, which this app never stores.
+    /// PESEL, name and birth date, which this app never stores. Tolerant of the shape:
+    /// a list or a list inside an object, the number as text or as a JSON number.
     public static func pkkProfiles(_ data: Data) -> [PkkProfile] {
-        guard let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [] }
-        return arr.compactMap { o in
-            guard let pkk = o["pkkNumber"] as? String, !pkk.isEmpty,
-                  let cat = o["categoryName"] as? String, !cat.isEmpty else { return nil }
-            return PkkProfile(pkkNumber: pkk, categoryName: cat)
+        var out: [PkkProfile] = []
+        func add(_ pkk: String, _ category: String) {
+            let digits = pkk.filter(\.isNumber)
+            guard digits.count >= 6, !out.contains(where: { $0.pkkNumber == digits }) else { return }
+            out.append(PkkProfile(pkkNumber: digits, categoryName: category.trimmingCharacters(in: .whitespaces)))
         }
+        // A 20-digit JSON number loses digits in JSONSerialization, so numbers are read from the raw text.
+        let text = String(decoding: data, as: UTF8.self)
+        let keys = pkkKeys.joined(separator: "|")
+        if let regex = try? NSRegularExpression(pattern: "\"(?i:\(keys))\"\\s*:\\s*\"?([0-9][0-9 ]{5,})\"?") {
+            for m in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let r = Range(m.range(at: 1), in: text) else { continue }
+                // The category is in the same JSON object: search the text between its braces.
+                let before = text[..<r.lowerBound].lastIndex(of: "{") ?? text.startIndex
+                let after = text[r.upperBound...].firstIndex(of: "}") ?? text.endIndex
+                add(String(text[r]), category(in: String(text[before..<after])))
+            }
+        }
+        return out
+    }
+
+    private static func category(in object: String) -> String {
+        let keys = categoryKeys.joined(separator: "|")
+        guard let regex = try? NSRegularExpression(pattern: "\"(?i:\(keys))\"\\s*:\\s*\"([^\"]{1,8})\""),
+              let m = regex.firstMatch(in: object, range: NSRange(object.startIndex..., in: object)),
+              let r = Range(m.range(at: 1), in: object) else { return "" }
+        return String(object[r])
+    }
+
+    /// The response's shape without any values (for the log when no PKK was found).
+    public static func jsonShape(_ data: Data) -> String {
+        guard let root = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
+            return data.isEmpty ? "pusta odpowiedź" : "nie JSON (\(data.count) B)"
+        }
+        func keys(_ o: Any) -> String {
+            if let d = o as? [String: Any] { return "{" + d.keys.sorted().joined(separator: ",") + "}" }
+            if let a = o as? [Any] { return "[\(a.count)×" + (a.first.map(keys) ?? "") + "]" }
+            return "wartość"
+        }
+        return keys(root)
     }
 }

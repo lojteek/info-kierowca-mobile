@@ -111,8 +111,14 @@ final class IKCoreTests: XCTestCase {
     }
 
     func testPkkProfiles() {
-        let json = #"[{"pkkNumber":"123","categoryName":"B","pesel":"x"},{"pkkNumber":""}]"#
-        XCTAssertEqual(StaticData.pkkProfiles(Data(json.utf8)), [PkkProfile(pkkNumber: "123", categoryName: "B")])
+        let json = #"[{"pkkNumber":"12345678901234567890","categoryName":"B","pesel":"x"},{"pkkNumber":""}]"#
+        XCTAssertEqual(StaticData.pkkProfiles(Data(json.utf8)), [PkkProfile(pkkNumber: "12345678901234567890", categoryName: "B")])
+        let wrapped = #"{"profiles":[{"name":"Jan","PkkNumber":12345678901234567891,"category":"A2"}]}"#
+        XCTAssertEqual(StaticData.pkkProfiles(Data(wrapped.utf8)), [PkkProfile(pkkNumber: "12345678901234567891", categoryName: "A2")])
+        XCTAssertEqual(StaticData.pkkProfiles(Data(#"[{"pkk":"1234 5678 9012"}]"#.utf8)), [PkkProfile(pkkNumber: "123456789012", categoryName: "")])
+        XCTAssertEqual(StaticData.pkkProfiles(Data(#"{"error":"unauthorized"}"#.utf8)), [])
+        XCTAssertEqual(StaticData.jsonShape(Data(wrapped.utf8)), "{profiles}")
+        XCTAssertEqual(StaticData.jsonShape(Data(json.utf8)), "[2×{categoryName,pesel,pkkNumber}]")
     }
 
     @MainActor

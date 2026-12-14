@@ -1,6 +1,7 @@
 package io.github.lojteek.ikmobile.core
 
 import org.json.JSONArray
+import org.json.JSONObject
 
 data class WordCenter(val id: Int, val name: String, val location: String)
 
@@ -31,20 +32,49 @@ object StaticData {
         return categories.firstOrNull { it.code.replace(" ", "").uppercase() == wanted }?.id
     }
 
+    private val PKK_KEYS = listOf("pkkNumber", "pkk", "pkkNo", "numerPkk", "nrPkk", "profileNumber")
+    private val CATEGORY_KEYS = listOf("categoryName", "category", "categoryCode", "kategoria", "drivingLicenseCategory")
+    private val PKK_VALUE = Regex(""""(?i:${PKK_KEYS.joinToString("|")})"\s*:\s*"?([0-9][0-9 ]{5,})"?""")
+    private val CATEGORY_VALUE = Regex(""""(?i:${CATEGORY_KEYS.joinToString("|")})"\s*:\s*"([^"]{1,8})"""")
+
     /**
      * Keeps only the PKK number and category of each profile; the endpoint also returns
-     * PESEL, name and birth date, which this app never stores.
+     * PESEL, name and birth date, which this app never stores. Tolerant of the shape:
+     * a list or a list inside an object, the number as text or as a JSON number
+     * (read from the raw text, since a 20-digit number does not fit a double).
      */
-    fun parsePkkProfiles(json: String): List<PkkProfile> = try {
-        val arr = JSONArray(json)
-        (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            val pkk = o.optString("pkkNumber", "")
-            val cat = o.optString("categoryName", "")
-            if (pkk.isBlank() || cat.isBlank() || pkk == "null") null else PkkProfile(pkk, cat)
+    fun parsePkkProfiles(json: String): List<PkkProfile> {
+        val out = mutableListOf<PkkProfile>()
+        for (m in PKK_VALUE.findAll(json)) {
+            val digits = m.groupValues[1].filter { it.isDigit() }
+            if (digits.length < 6 || out.any { it.pkkNumber == digits }) continue
+            val range = m.groups[1]!!.range
+            val start = json.lastIndexOf('{', range.first).let { if (it < 0) 0 else it }
+            val end = json.indexOf('}', range.last).let { if (it < 0) json.length else it }
+            val category = CATEGORY_VALUE.find(json.substring(start, end))?.groupValues?.get(1)?.trim() ?: ""
+            out += PkkProfile(digits, category)
         }
-    } catch (e: Exception) {
-        emptyList()
+        return out
+    }
+
+    /** The response's shape without any values (for the log when no PKK was found). */
+    fun jsonShape(json: String): String {
+        fun keys(o: Any?): String = when (o) {
+            is JSONObject -> "{" + o.keys().asSequence().sorted().joinToString(",") + "}"
+            is JSONArray -> "[${o.length()}×" + (if (o.length() > 0) keys(o.opt(0)) else "") + "]"
+            else -> "wartość"
+        }
+        val t = json.trim()
+        return try {
+            when {
+                t.isEmpty() -> "pusta odpowiedź"
+                t.startsWith("[") -> keys(JSONArray(t))
+                t.startsWith("{") -> keys(JSONObject(t))
+                else -> "nie JSON (${t.length} zn.)"
+            }
+        } catch (e: Exception) {
+            "nie JSON (${t.length} zn.)"
+        }
     }
 }
 

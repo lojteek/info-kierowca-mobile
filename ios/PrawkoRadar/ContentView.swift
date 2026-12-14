@@ -573,7 +573,7 @@ struct PkkSheet: View {
         fetching = true
         defer { fetching = false }
         guard let profile = await PkkFetcher.fetch() else {
-            message = "Nie udało się pobrać numeru PKK."
+            message = "Nie udało się pobrać numeru PKK (\(PkkFetcher.lastProblem)). Wpisz go ręcznie — jest na info-kierowca.pl w zakładce z profilem kandydata."
             return
         }
         onPick(profile.pkkNumber, StaticData.categoryId(forName: profile.categoryName, in: Catalog.categories))
@@ -582,13 +582,37 @@ struct PkkSheet: View {
 }
 
 enum PkkFetcher {
+    /// What went wrong with the last fetch, for the PKK sheet.
+    @MainActor static var lastProblem = ""
+
     /// PKK number and category from the info-kierowca.pl account (needs a session).
     @MainActor
-    static func fetch() async -> PkkProfile? {
-        if AppModel.shared.isDemo { return PkkProfile(pkkNumber: "00000000000000000000", categoryName: "B") }
-        let result = await HTTP.request(Api.pkkProfilesURL)
-        guard result.status == 200 else { return nil }
-        return StaticData.pkkProfiles(result.data).first
+    static func fetch() async -> PkkProfile? { await fetchAll().first }
+
+    /// All PKK profiles of the account. Tries twice: right after logging in the
+    /// endpoint sometimes is not ready yet. Logs why nothing was found (status and
+    /// field names only, never values).
+    @MainActor
+    static func fetchAll() async -> [PkkProfile] {
+        if AppModel.shared.isDemo { return [PkkProfile(pkkNumber: "00000000000000000000", categoryName: "B")] }
+        var problem = ""
+        for attempt in 0..<2 {
+            if attempt > 0 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
+            let result = await HTTP.request(Api.pkkProfilesURL)
+            if result.status == 200 {
+                let profiles = StaticData.pkkProfiles(result.data)
+                if !profiles.isEmpty {
+                    lastProblem = ""
+                    return profiles
+                }
+                problem = "brak numeru w odpowiedzi \(StaticData.jsonShape(result.data))"
+            } else {
+                problem = result.status.map { "HTTP \($0)" } ?? "brak połączenia"
+            }
+        }
+        lastProblem = problem
+        AppModel.shared.log("Numer PKK: nie udało się pobrać (\(problem))")
+        return []
     }
 }
 

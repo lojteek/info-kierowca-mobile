@@ -212,4 +212,17 @@ class CoreTest {
         assertEquals("1 dzień", Access.daysLabel(1))
         assertEquals("5 dni", Access.daysLabel(5))
     }
+
+    @Test
+    fun pkkProfilesTolerateShapes() {
+        val plain = """[{"pkkNumber":"12345678901234567890","categoryName":"B","pesel":"x"},{"pkkNumber":""}]"""
+        assertEquals(listOf(PkkProfile("12345678901234567890", "B")), StaticData.parsePkkProfiles(plain))
+        val wrapped = """{"profiles":[{"name":"Jan","PkkNumber":12345678901234567891,"category":"A2"}]}"""
+        assertEquals(listOf(PkkProfile("12345678901234567891", "A2")), StaticData.parsePkkProfiles(wrapped))
+        val noCategory = """[{"pkk":"1234 5678 9012"}]"""
+        assertEquals(listOf(PkkProfile("123456789012", "")), StaticData.parsePkkProfiles(noCategory))
+        assertEquals(emptyList<PkkProfile>(), StaticData.parsePkkProfiles("""{"error":"unauthorized"}"""))
+        assertEquals("{profiles}", StaticData.jsonShape(wrapped))
+        assertEquals("[2×{categoryName,pesel,pkkNumber}]", StaticData.jsonShape(plain))
+    }
 }

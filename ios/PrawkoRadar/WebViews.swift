@@ -181,7 +181,7 @@ struct LoginView: View {
             status = "Sesja jeszcze nieaktywna, czekam…"
             return
         }
-        let profiles = StaticData.pkkProfiles(await HTTP.request(Api.pkkProfilesURL).data)
+        let profiles = await PkkFetcher.fetchAll()
         finished = true
         web.isClosed = true
         model.onLoginSuccess(profiles: profiles)

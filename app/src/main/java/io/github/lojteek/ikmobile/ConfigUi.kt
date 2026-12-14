@@ -258,6 +258,28 @@ object ConfigUi {
         dialog.show()
     }
 
+    /**
+     * All PKK profiles of the account, blocking (call off the main thread). Tries twice:
+     * right after logging in the endpoint sometimes is not ready yet. On failure logs why
+     * (status and field names only, never values) and returns the reason.
+     */
+    fun loadProfiles(context: Context): Pair<List<PkkProfile>, String> {
+        var problem = ""
+        repeat(2) { attempt ->
+            if (attempt > 0) Thread.sleep(2000)
+            val result = Http.request(context, Api.PKK_PROFILES_URL)
+            if (result.status == 200) {
+                val profiles = StaticData.parsePkkProfiles(result.body)
+                if (profiles.isNotEmpty()) return profiles to ""
+                problem = "brak numeru w odpowiedzi ${StaticData.jsonShape(result.body)}"
+            } else {
+                problem = result.status?.let { "HTTP $it" } ?: "brak połączenia"
+            }
+        }
+        Store(context).log("Numer PKK: nie udało się pobrać ($problem)")
+        return emptyList<PkkProfile>() to problem
+    }
+
     /** PKK number and category from the info-kierowca.pl account (needs a session). */
     fun fetchProfile(activity: Activity, quiet: Boolean = false, done: (PkkProfile?) -> Unit) {
         if (!Session.present()) {
@@ -267,13 +289,12 @@ object ConfigUi {
         if (Demo.active) return done(PkkProfile("00000000000000000000", "B"))
         val app = activity.applicationContext
         thread {
-            val result = Http.request(app, Api.PKK_PROFILES_URL)
-            val profiles = if (result.status == 200) StaticData.parsePkkProfiles(result.body) else emptyList()
+            val (profiles, problem) = loadProfiles(app)
             activity.runOnUiThread {
                 if (activity.isFinishing) return@runOnUiThread
                 when {
                     profiles.isEmpty() -> {
-                        if (!quiet) Toast.makeText(activity, "Nie udało się pobrać numeru PKK (HTTP ${result.status ?: "brak sieci"})", Toast.LENGTH_LONG).show()
+                        if (!quiet) Toast.makeText(activity, "Nie udało się pobrać numeru PKK ($problem). Wpisz go ręcznie.", Toast.LENGTH_LONG).show()
                         done(null)
                     }
                     profiles.size == 1 || quiet -> done(profiles[0])
