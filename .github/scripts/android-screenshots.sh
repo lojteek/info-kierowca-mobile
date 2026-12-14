@@ -5,6 +5,12 @@ PKG=io.github.lojteek.ikmobile
 OUT=screenshots
 mkdir -p "$OUT"
 
+# A freshly booted emulator is slow: let System UI settle and hide "isn't responding" dialogs.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell settings put secure show_first_crash_dialog_dev_option 0 || true
+sleep 60
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
+
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 
@@ -26,12 +32,28 @@ launch() {
   fi
   sleep 6
 }
-shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "saved $1"; }
+# If an "isn't responding" dialog still shows, press "Wait" and take the screenshot again.
+shot() {
+  for attempt in 1 2 3; do
+    if adb shell dumpsys window | grep -qiE "Application Not Responding|isn't responding"; then
+      adb shell input keyevent KEYCODE_ENTER || true
+      adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
+      sleep 5
+    else
+      break
+    fi
+  done
+  adb exec-out screencap -p > "$OUT/$1.png"
+  echo "saved $1"
+}
 
 launch;              shot android-dashboard
 launch slots;        shot android-slots
 launch settings;     shot android-settings
 launch notification
+# Drop unrelated system notifications so only the app's one is visible.
+adb shell cmd statusbar collapse || true
+adb shell service call notification 1 > /dev/null 2>&1 || true
 adb shell cmd statusbar expand-notifications
 sleep 4;             shot android-notification
 adb shell cmd statusbar collapse
