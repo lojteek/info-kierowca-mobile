@@ -8,6 +8,22 @@ final class IKCoreTests: XCTestCase {
         searchStartDate: LocalDay(year: 2026, month: 8, day: 20)
     )
 
+    func testCaughtSlotsKeepFirstSightingAndLimit() {
+        let a = Slot(wordId: 26, wordName: "WORD Warszawa M/E Bemowo", examType: .practice,
+                     dateTime: SlotDateTime(day: LocalDay(year: 2027, month: 1, day: 5), hour: 10, minute: 20), places: 1, examId: nil)
+        let b = Slot(wordId: 26, wordName: a.wordName, examType: .practice,
+                     dateTime: SlotDateTime(day: LocalDay(year: 2027, month: 1, day: 6), hour: 10, minute: 20), places: 2, examId: nil)
+        var history = CaughtSlot.record([], found: [a], now: Date(timeIntervalSince1970: 1))
+        history = CaughtSlot.record(history, found: [a, b], now: Date(timeIntervalSince1970: 2))
+        XCTAssertEqual(history.map(\.slot.signature), [b.signature, a.signature])
+        XCTAssertEqual(history.last?.foundAt, Date(timeIntervalSince1970: 1))
+        var c = config
+        c.organizationIds = [1, 2, 3, 4]
+        XCTAssertFalse(c.problems().isEmpty)
+        c.organizationIds = [1, 2, 3]
+        XCTAssertTrue(c.problems().isEmpty)
+    }
+
     func testDates() {
         XCTAssertEqual(LocalDay(iso: "2026-02-28")!.adding(days: 1).iso, "2026-03-01")
         XCTAssertEqual(SlotDateTime(api: "2026-08-20T10:05:00.000+02:00")!.iso, "2026-08-20T10:05")

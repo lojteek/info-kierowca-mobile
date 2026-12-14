@@ -28,12 +28,12 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
-          xcodebuild -project TerminyWORD.xcodeproj -scheme TerminyWORD \
+          xcodebuild -project PrawkoRadar.xcodeproj -scheme PrawkoRadar \
             -destination 'generic/platform=iOS Simulator' -configuration Debug \
             CODE_SIGNING_ALLOWED=NO build | tail -n 60
 
       - name: Upload generated Xcode project
         uses: actions/upload-artifact@v4
         with:
-          name: TerminyWORD-xcodeproj
-          path: ios/TerminyWORD.xcodeproj
+          name: PrawkoRadar-xcodeproj
+          path: ios/PrawkoRadar.xcodeproj

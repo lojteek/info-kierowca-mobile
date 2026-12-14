@@ -59,6 +59,36 @@ data class Slot(
     }
 }
 
+/** A slot that was earlier than the current booking when it was found. */
+data class CaughtSlot(val slot: Slot, val foundAtMillis: Long) {
+    fun toJson(): JSONObject = slot.toJson().put("foundAt", foundAtMillis)
+
+    companion object {
+        const val LIMIT = 20
+
+        fun fromJson(o: JSONObject): CaughtSlot? = Slot.fromJson(o)?.let { CaughtSlot(it, o.optLong("foundAt")) }
+
+        fun listToJson(list: List<CaughtSlot>): String = JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()
+
+        fun listFromJson(raw: String?): List<CaughtSlot> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return try {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::fromJson) }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+
+        /** Adds slots not caught before (newest first) and keeps the most recent [LIMIT]. */
+        fun record(history: List<CaughtSlot>, found: List<Slot>, nowMillis: Long): List<CaughtSlot> {
+            val known = history.map { it.slot.signature }.toSet()
+            val fresh = found.filter { it.signature !in known }.distinctBy { it.signature }.map { CaughtSlot(it, nowMillis) }
+            return (fresh + history).take(LIMIT)
+        }
+    }
+}
+
 private val PL_DATE_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
 
 fun Slot.describe(): String {

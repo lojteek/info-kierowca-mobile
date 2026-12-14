@@ -13,7 +13,11 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -59,6 +63,7 @@ class MainActivity : Activity() {
             isVerticalScrollBarEnabled = false
             addView(content)
         }
+        scroll.fitsSystemWindows = true
         setContentView(scroll)
         if (!Demo.active && Build.VERSION.SDK_INT >= 33 && !Notifications.canPost(this)) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
@@ -105,20 +110,36 @@ class MainActivity : Activity() {
         val y = scroll.scrollY
         content.removeAllViews()
         slotsAnchor = null
-        content.addFull(
-            Ui.topBar(this, "Terminy WORD", "Wcześniejszy egzamin na prawo jazdy",
-                trailing = Ui.circleButton(this, R.drawable.ic_settings) { startActivity(Intent(this, SettingsActivity::class.java)) }),
-        ).also { it.setPadding(dp(this, 4), dp(this, 18), 0, dp(this, 10)) }
+        renderHeader()
         if (Demo.active) renderDemoBanner()
         renderHero()
         renderQuickActions()
         bestSlot()?.let { renderBestSlot(it) }
         renderTodo()
+        renderCaught()
         renderSlots()
         renderWatch()
         renderLog()
         renderFooter()
         scroll.post { scroll.scrollTo(0, y) }
+    }
+
+    /** Logo, name and the settings button. */
+    private fun renderHeader() {
+        val row = Ui.row(this).apply { setPadding(dp(this@MainActivity, 2), dp(this@MainActivity, 18), 0, dp(this@MainActivity, 14)) }
+        row.addView(ImageView(this).apply { setImageResource(R.drawable.logo_mark) }, LinearLayout.LayoutParams(dp(this, 48), dp(this, 48)))
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(this@MainActivity, 12), 0, 0, 0)
+        }
+        val name = SpannableString("PrawkoRadar").apply {
+            setSpan(ForegroundColorSpan(Palette.BLUE), 6, 11, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        titles.addView(Ui.text(this, name, 26f, bold = true).apply { letterSpacing = -0.01f })
+        titles.addView(Ui.text(this, "Wcześniejszy egzamin na prawo jazdy", 13f, color = pal.secondary))
+        row.addWeighted(titles)
+        row.addView(Ui.circleButton(this, R.drawable.ic_settings) { startActivity(Intent(this, SettingsActivity::class.java)) })
+        content.addFull(row)
     }
 
     // region Hero
@@ -341,8 +362,15 @@ class MainActivity : Activity() {
         }
         val pm = getSystemService(PowerManager::class.java)
         if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-            list += Todo(R.drawable.ic_battery, Palette.ORANGE, "Wyłącz optymalizację baterii", "Inaczej system może wstrzymywać sprawdzanie w tle") {
-                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            val detail = if (Features.asksBatteryExemption(this)) "Inaczej system może wstrzymywać sprawdzanie w tle"
+            else "Ustaw PrawkoRadar na „Bez ograniczeń”, inaczej system może wstrzymywać sprawdzanie"
+            list += Todo(R.drawable.ic_battery, Palette.ORANGE, "Wyłącz optymalizację baterii", detail) {
+                val intent = if (Features.asksBatteryExemption(this)) {
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                }
+                startActivity(intent)
             }
         }
         if (!MonitorService.canScheduleExact(this) && Build.VERSION.SDK_INT >= 31) {
@@ -350,7 +378,7 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
             }
         }
-        if (Credentials.has(this) && store.autoRelogin &&
+        if (Features.readsSms(this) && Credentials.has(this) && store.autoRelogin &&
             checkSelfPermission(Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED
         ) {
             list += Todo(R.drawable.ic_sms, Palette.TEAL, "Zgoda na odbiór SMS", "Automatyczne logowanie wpisze kod z SMS-a") {
@@ -400,6 +428,60 @@ class MainActivity : Activity() {
     }
 
     // endregion
+
+    private fun caughtWhen(millis: Long): String {
+        val day = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        return when (day) {
+            LocalDate.now() -> "dziś ${Ui.time(millis)}"
+            LocalDate.now().minusDays(1) -> "wczoraj ${Ui.time(millis)}"
+            else -> Ui.dateTime(millis)
+        }
+    }
+
+    /** Earlier-than-booked slots the radar caught recently, also those taken since. */
+    private fun renderCaught() {
+        val caught = store.caught
+        if (caught.isEmpty()) return
+        val available = store.hits.map { it.signature }.toSet()
+        content.addFull(Ui.sectionTitle(this, "Ostatnio złapane", if (caught.size > 8) "8 z ${caught.size}" else caught.size.toString()), 6)
+        val card = Ui.card(this, 6)
+        caught.take(8).forEachIndexed { i, c ->
+            val free = c.slot.signature in available
+            val d = c.slot.dateTime
+            val row = Ui.row(this).apply { setPadding(dp(this@MainActivity, 10), dp(this@MainActivity, 11), dp(this@MainActivity, 10), dp(this@MainActivity, 11)) }
+            val tint = if (free) Palette.GREEN else Palette.SLATE_LIGHT
+            val date = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = Ui.rounded(Palette.alpha(tint, 0.13f), dp(this@MainActivity, 12).toFloat())
+                addView(Ui.text(this@MainActivity, d.dayOfMonth.toString(), 17f, bold = true, color = tint).apply { gravity = Gravity.CENTER })
+                addView(Ui.text(this@MainActivity, Ui.MONTHS[d.monthValue - 1], 10f, bold = true, color = tint).apply { gravity = Gravity.CENTER })
+            }
+            row.addView(date, LinearLayout.LayoutParams(dp(this, 46), dp(this, 46)))
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(this@MainActivity, 12), 0, dp(this@MainActivity, 8), 0)
+            }
+            texts.addView(
+                Ui.text(this, "${Ui.WEEKDAYS_SHORT[d.dayOfWeek.value - 1]} %02d:%02d · ${shortWordName(c.slot.wordName)}".format(d.hour, d.minute), 15f, medium = true)
+                    .apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+            )
+            texts.addView(Ui.text(this, "${c.slot.examType.label} · złapano ${caughtWhen(c.foundAtMillis)}", 13f, color = pal.secondary))
+            row.addWeighted(texts)
+            row.addView(Ui.pill(this, null, if (free) "wolny" else "zajęty", tint, filled = free))
+            if (free) {
+                row.background = Ui.rounded(0, dp(this, 16).toFloat())
+                Ui.clickable(row, dp(this, 16).toFloat()) { startActivity(WebActivity.browse(this, Api.RESERVATION_URL)) }
+            }
+            card.addFull(row)
+            if (i < minOf(caught.size, 8) - 1) card.addFull(Ui.divider(this, 68))
+        }
+        content.addFull(card)
+        content.addFull(
+            Ui.text(this, "Wolne terminy szybko znikają — rezerwuj od razu po powiadomieniu.", 12f, color = pal.secondary)
+                .apply { setPadding(dp(this@MainActivity, 6), dp(this@MainActivity, 8), 0, 0) },
+        )
+    }
 
     private fun renderSlots() {
         val hits = store.hits
@@ -505,8 +587,9 @@ class MainActivity : Activity() {
         row.addWeighted(
             Ui.text(
                 this,
-                "Sprawdzam w tle co kilka minut, także przy wyłączonym ekranie. Gdy sesja info-kierowca.pl wygaśnie (ok. godzinę), " +
-                    "zaloguję się ponownie przez Profil Zaufany i wpiszę kod z SMS-a.",
+                "Sprawdzam w tle co kilka minut, także przy wyłączonym ekranie. Sesja info-kierowca.pl trwa ok. godzinę — " +
+                    if (Features.readsSms(this)) "potem zaloguję się ponownie przez Profil Zaufany i sam wpiszę kod z SMS-a."
+                    else "potem przypomnę o logowaniu, a login i hasło wpiszę za Ciebie.",
                 12f, color = pal.secondary,
             ).apply { setPadding(dp(this@MainActivity, 10), 0, 0, 0) },
         )

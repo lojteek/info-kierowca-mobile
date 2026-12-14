@@ -161,7 +161,7 @@ public struct MonitorConfig: Codable, Equatable {
     public func problems() -> [String] {
         var p: [String] = []
         if distinctIds.isEmpty { p.append("Wybierz co najmniej jeden WORD") }
-        if distinctIds.count > Api.searchOrgIdCount { p.append("Można obserwować najwyżej \(Api.searchOrgIdCount) ośrodków") }
+        if distinctIds.count > Api.maxWatchedCenters { p.append("Można obserwować najwyżej \(Api.maxWatchedCenters) ośrodki") }
         if profileNumber.trimmingCharacters(in: .whitespaces).isEmpty { p.append("Podaj numer PKK") }
         if category <= 0 { p.append("Wybierz kategorię") }
         if examTypes.isEmpty { p.append("Wybierz rodzaj egzaminu") }
@@ -223,5 +223,30 @@ public struct Slot: Codable, Hashable, Identifiable {
             }
         }
         return "\(examType.label) \(dateTime.display) — \(shortWordName)\(spots)"
+    }
+}
+
+/// A slot that was earlier than the current booking when it was found.
+public struct CaughtSlot: Codable, Hashable, Identifiable {
+    public let slot: Slot
+    public let foundAt: Date
+
+    public init(slot: Slot, foundAt: Date) {
+        self.slot = slot
+        self.foundAt = foundAt
+    }
+
+    public var id: String { slot.signature }
+
+    public static let limit = 20
+
+    /// Adds slots not caught before (newest first) and keeps the most recent `limit`.
+    public static func record(_ history: [CaughtSlot], found: [Slot], now: Date) -> [CaughtSlot] {
+        var known = Set(history.map(\.slot.signature))
+        var fresh: [CaughtSlot] = []
+        for slot in found where known.insert(slot.signature).inserted {
+            fresh.append(CaughtSlot(slot: slot, foundAt: now))
+        }
+        return Array((fresh + history).prefix(limit))
     }
 }

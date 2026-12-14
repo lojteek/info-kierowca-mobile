@@ -4,7 +4,7 @@ import UIKit
 import UserNotifications
 
 @main
-struct TerminyWORDApp: App {
+struct PrawkoRadarApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel.shared
     @Environment(\.scenePhase) private var phase
@@ -22,7 +22,7 @@ struct TerminyWORDApp: App {
             }
         }
         .backgroundTask(.appRefresh(AppModel.refreshTaskId)) {
-            await TerminyWORDApp.runBackgroundRefresh()
+            await PrawkoRadarApp.runBackgroundRefresh()
         }
     }
 

@@ -17,6 +17,8 @@ public enum Api {
 
     /// The multi-center search rejects anything but exactly five center ids.
     public static let searchOrgIdCount = 5
+    /// How many WORD centers a user can watch at once (keeps the list clear).
+    public static let maxWatchedCenters = 3
     /// The site lets you search from two days ahead at the earliest.
     public static let searchStartMinDaysAhead = 2
 

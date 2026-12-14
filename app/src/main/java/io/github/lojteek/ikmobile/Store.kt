@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import io.github.lojteek.ikmobile.core.CaughtSlot
 import io.github.lojteek.ikmobile.core.Category
 import io.github.lojteek.ikmobile.core.ExamType
 import io.github.lojteek.ikmobile.core.MonitorConfig
@@ -55,6 +56,11 @@ class Store(context: Context) {
     var hits: List<Slot>
         get() = Slot.listFromJson(hitsJson)
         set(value) { hitsJson = Slot.listToJson(value) }
+
+    /** Earlier-than-booked slots seen recently, newest first (also those taken since). */
+    var caught: List<CaughtSlot>
+        get() = CaughtSlot.listFromJson(prefs.getString("caught", ""))
+        set(value) = prefs.edit().putString("caught", CaughtSlot.listToJson(value)).apply()
 
     var searchTimes: List<Long>
         get() = prefs.getString("search_times", "")!!.split(',').mapNotNull { it.toLongOrNull() }

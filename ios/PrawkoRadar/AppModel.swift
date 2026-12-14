@@ -40,6 +40,8 @@ struct PersistedState: Codable {
     var log: [String] = []
     var prefillPkk: String?
     var prefillCategory: Int?
+    /// Earlier-than-booked slots seen recently, newest first (optional so older saved state still decodes).
+    var caught: [CaughtSlot]?
 }
 
 enum Sheet: Identifiable {
@@ -69,7 +71,7 @@ enum Catalog {
 @MainActor
 final class AppModel: ObservableObject {
     static let shared = AppModel()
-    static let refreshTaskId = "io.github.lojteek.ikmobile.refresh"
+    static let refreshTaskId = "io.github.lojteek.prawkoradar.refresh"
     private static let defaultsKey = "state.v1"
 
     @Published var state: PersistedState { didSet { save() } }
@@ -156,6 +158,14 @@ final class AppModel: ObservableObject {
             slot(25, "WORD Warszawa M/E Odlewnicza", .practice, 11, 8, 0, 3),
             slot(26, "WORD Warszawa M/E Bemowo", .practice, 15, 13, 30, 2),
             slot(25, "WORD Warszawa M/E Odlewnicza", .practice, 48, 9, 10, 4),
+        ]
+        let minute: TimeInterval = 60
+        s.caught = [
+            CaughtSlot(slot: s.hits[0], foundAt: Date().addingTimeInterval(-2 * minute)),
+            CaughtSlot(slot: s.hits[1], foundAt: Date().addingTimeInterval(-47 * minute)),
+            CaughtSlot(slot: slot(25, "WORD Warszawa M/E Odlewnicza", .practice, 4, 7, 40, 1), foundAt: Date().addingTimeInterval(-180 * minute)),
+            CaughtSlot(slot: s.hits[2], foundAt: Date().addingTimeInterval(-300 * minute)),
+            CaughtSlot(slot: slot(26, "WORD Warszawa M/E Bemowo", .practice, 9, 12, 0, 1), foundAt: Date().addingTimeInterval(-26 * 60 * minute)),
         ]
         s.outcome = .slotFound
         s.message = s.hits[0].describe
@@ -380,6 +390,7 @@ final class AppModel: ObservableObject {
             state.lastNotifiedSignature = ""
             return finish(.noSlot, slots.isEmpty ? "" : "\(slots.count) pasujących, ale nie wcześniej niż obecny termin")
         }
+        state.caught = CaughtSlot.record(state.caught ?? [], found: better, now: Date())
         if best.signature != state.lastNotifiedSignature {
             state.lastNotifiedSignature = best.signature
             Notifier.slotFound(best: best, all: better)

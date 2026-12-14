@@ -23,6 +23,9 @@ object Api {
     /** The multi-center search rejects anything but exactly five center ids. */
     const val SEARCH_ORG_ID_COUNT = 5
 
+    /** How many WORD centers a user can watch at once (keeps the list clear). */
+    const val MAX_WATCHED_CENTERS = 3
+
     /** The site lets you search from two days ahead at the earliest. */
     const val SEARCH_START_MIN_DAYS_AHEAD = 2L
 

@@ -113,6 +113,8 @@ object Relogin {
         val app = context.applicationContext
         val store = Store(app)
         if (running || !store.autoRelogin || store.reloginPaused) return false
+        // Without SMS access the code can only be typed by the user, so log in on screen instead.
+        if (!Features.readsSms(app)) return false
         if (System.currentTimeMillis() < store.reloginNextAttemptAt) return false
         val creds = Credentials.load(app)
         if (creds == null) {

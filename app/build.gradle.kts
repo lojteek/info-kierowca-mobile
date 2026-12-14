@@ -7,12 +7,13 @@ plugins {
 
 android {
     namespace = "io.github.lojteek.ikmobile"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.lojteek.ikmobile"
+        // The Play package name can never change after the first upload.
+        applicationId = "io.github.lojteek.prawkoradar"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
     }
@@ -29,6 +30,13 @@ android {
                 keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
             }
         }
+    }
+
+    // play: Google Play (no SMS access). full: APK from GitHub (reads the SMS code itself).
+    flavorDimensions += "store"
+    productFlavors {
+        create("play") { dimension = "store" }
+        create("full") { dimension = "store" }
     }
 
     buildTypes {

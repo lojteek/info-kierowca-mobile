@@ -7,7 +7,7 @@ on:
     branches: [main]
     paths:
       - "app/src/**"
-      - "ios/TerminyWORD/**"
+      - "ios/PrawkoRadar/**"
       - ".github/scripts/*-screenshots.sh"
       - ".github/workflows/screenshots.yml"
   workflow_dispatch:
@@ -31,7 +31,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assemblePlayDebug
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

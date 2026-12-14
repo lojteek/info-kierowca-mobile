@@ -1,6 +1,7 @@
 package io.github.lojteek.ikmobile
 
 import android.content.Context
+import io.github.lojteek.ikmobile.core.CaughtSlot
 import io.github.lojteek.ikmobile.core.ExamType
 import io.github.lojteek.ikmobile.core.MonitorConfig
 import io.github.lojteek.ikmobile.core.Slot
@@ -29,6 +30,15 @@ object Demo {
             slot(25, "WORD Warszawa M/E Odlewnicza", ExamType.PRACTICE, 11, 8, 0, 3),
             slot(26, "WORD Warszawa M/E Bemowo", ExamType.PRACTICE, 15, 13, 30, 2),
             slot(25, "WORD Warszawa M/E Odlewnicza", ExamType.PRACTICE, 48, 9, 10, 4),
+        )
+        val minute = 60_000L
+        val nowMs = System.currentTimeMillis()
+        store.caught = listOf(
+            CaughtSlot(hits[0], nowMs - 2 * minute),
+            CaughtSlot(hits[1], nowMs - 47 * minute),
+            CaughtSlot(slot(25, "WORD Warszawa M/E Odlewnicza", ExamType.PRACTICE, 4, 7, 40, 1), nowMs - 3 * 60 * minute),
+            CaughtSlot(hits[2], nowMs - 5 * 60 * minute),
+            CaughtSlot(slot(26, "WORD Warszawa M/E Bemowo", ExamType.PRACTICE, 9, 12, 0, 1), nowMs - 26 * 60 * minute),
         )
         store.config = MonitorConfig(
             organizationIds = listOf(26, 25),

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Takes screenshots of the iOS app in demo mode on a simulator. Run from ios/.
 set -euo pipefail
-BUNDLE=io.github.lojteek.ikmobile
+BUNDLE=io.github.lojteek.prawkoradar
 OUT=../screenshots
 mkdir -p "$OUT"
 DEVICE="${DEVICE:-iPhone 16 Pro}"
@@ -13,14 +13,14 @@ ids = [x['udid'] for rt in d for x in d[rt] if x['name'] == sys.argv[1] and 'iOS
 print(ids[-1])" "$DEVICE")
 echo "Simulator: $DEVICE $UDID"
 
-xcodebuild -project TerminyWORD.xcodeproj -scheme TerminyWORD -configuration Debug \
+xcodebuild -project PrawkoRadar.xcodeproj -scheme PrawkoRadar -configuration Debug \
   -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 5
 
 xcrun simctl boot "$UDID" || true
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
   --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
-xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/TerminyWORD.app
+xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/PrawkoRadar.app
 
 shot() {
   local name=$1; shift

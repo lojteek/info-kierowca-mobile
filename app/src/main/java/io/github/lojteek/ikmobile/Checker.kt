@@ -2,6 +2,7 @@ package io.github.lojteek.ikmobile
 
 import android.content.Context
 import io.github.lojteek.ikmobile.core.Api
+import io.github.lojteek.ikmobile.core.CaughtSlot
 import io.github.lojteek.ikmobile.core.Search
 import io.github.lojteek.ikmobile.core.SearchQuota
 import io.github.lojteek.ikmobile.core.describe
@@ -96,6 +97,7 @@ class Checker(private val context: Context) {
             val info = if (slots.isEmpty()) "" else "${slots.size} pasujących, ale nie wcześniej niż obecny termin"
             return finish(Outcome.NO_SLOT, info)
         }
+        store.caught = CaughtSlot.record(store.caught, better, System.currentTimeMillis())
         val best = better.first()
         if (best.signature != store.lastNotifiedSignature) {
             store.lastNotifiedSignature = best.signature

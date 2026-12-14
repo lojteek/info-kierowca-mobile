@@ -10,11 +10,13 @@ struct ContentView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
+                        BrandHeader()
                         if model.isDemo { DemoBanner() }
                         HeroCard()
                         QuickActions()
                         if let best = model.bestSlot { BestSlotCard(slot: best) }
                         TodoCard()
+                        CaughtSection()
                         SlotsSection().id("slots")
                         WatchCard()
                         LogCard()
@@ -30,16 +32,8 @@ struct ContentView: View {
                 }
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Terminy WORD")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    NavigationLink {
-                        SettingsView()
-                    } label: {
-                        Image(systemName: "gearshape.fill").font(.body.weight(.semibold))
-                    }
-                }
-            }
+            .navigationTitle("PrawkoRadar")
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $model.showSettings) { SettingsView() }
             .refreshable { await model.checkNow() }
             .sheet(item: $model.sheet) { sheet in
@@ -50,6 +44,40 @@ struct ContentView: View {
             }
         }
         .tint(Theme.blue)
+    }
+}
+
+// MARK: - Header
+
+private struct BrandHeader: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Image("Logo")
+                .resizable()
+                .frame(width: 48, height: 48)
+                .shadow(color: Theme.blue.opacity(0.3), radius: 8, x: 0, y: 4)
+            VStack(alignment: .leading, spacing: 1) {
+                (Text("Prawko").foregroundColor(.primary) + Text("Radar").foregroundColor(Theme.blue))
+                    .font(.system(size: 28, weight: .heavy))
+                    .tracking(-0.4)
+                Text("Wcześniejszy egzamin na prawo jazdy")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            NavigationLink {
+                SettingsView()
+            } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.card, in: Circle())
+                    .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: 3)
+            }
+            .accessibilityLabel("Ustawienia")
+        }
+        .padding(.top, 8)
     }
 }
 
@@ -348,6 +376,73 @@ private struct TodoCard: View {
                     }
                 }
                 .card(padding: 14)
+            }
+        }
+    }
+}
+
+// MARK: - Recently caught
+
+private struct CaughtSection: View {
+    @EnvironmentObject private var model: AppModel
+
+    private func when(_ date: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "dziś \(Theme.time(date))" }
+        if cal.isDateInYesterday(date) { return "wczoraj \(Theme.time(date))" }
+        let f = DateFormatter()
+        f.dateFormat = "dd.MM HH:mm"
+        return f.string(from: date)
+    }
+
+    var body: some View {
+        let caught = model.state.caught ?? []
+        if !caught.isEmpty {
+            let available = Set(model.state.hits.map(\.signature))
+            let shown = Array(caught.prefix(8))
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(title: "Ostatnio złapane", trailing: caught.count > 8 ? "8 z \(caught.count)" : "\(caught.count)")
+                VStack(spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
+                        let free = available.contains(item.slot.signature)
+                        let tint = free ? Theme.green : Theme.slateLight
+                        let d = item.slot.dateTime
+                        Button {
+                            if free { model.sheet = .reservation }
+                        } label: {
+                            HStack(spacing: 12) {
+                                VStack(spacing: 0) {
+                                    Text("\(d.day.day)").font(.system(size: 17, weight: .bold, design: .rounded))
+                                    Text(Theme.months[d.day.month - 1]).font(.system(size: 10, weight: .heavy))
+                                }
+                                .foregroundStyle(tint)
+                                .frame(width: 46, height: 46)
+                                .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(Theme.weekdaysShort[Theme.weekdayIndex(d.day)]) \(String(format: "%02d:%02d", d.hour, d.minute)) · \(item.slot.shortWordName)")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text("\(item.slot.examType.label) · złapano \(when(item.foundAt))")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 4)
+                                Pill(icon: nil, text: free ? "wolny" : "zajęty", tint: tint, filled: free)
+                            }
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!free)
+                        if index < shown.count - 1 { Divider().padding(.leading, 58) }
+                    }
+                }
+                .card(padding: 14)
+                Text("Wolne terminy szybko znikają — rezerwuj od razu po powiadomieniu.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
             }
         }
     }

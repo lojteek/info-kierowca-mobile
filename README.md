@@ -1,4 +1,6 @@
-# Terminy WORD — powiadomienia o wcześniejszych terminach egzaminu (Android i iOS)
+<p align="center"><img src="docs/brand/logo.png" alt="PrawkoRadar" height="72"></p>
+
+# PrawkoRadar — wcześniejszy termin egzaminu na prawo jazdy (Android i iOS)
 
 Aplikacja na telefon (Android w `app/`, iPhone w `ios/` — [opis wersji iOS](#ios)), która w tle sprawdza na [info-kierowca.pl](https://info-kierowca.pl)
 wolne terminy egzaminu na prawo jazdy w wybranych ośrodkach WORD i powiadamia Cię, gdy pojawi się
@@ -7,112 +9,144 @@ termin **wcześniejszy** niż ten, na który już jesteś zapisany.
 Wersja mobilna projektu [info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-notifier)
 (licencja MIT): ta sama logika wyszukiwania, limitów i logowania, przeniesiona z komputera na telefon.
 
+> PrawkoRadar nie jest aplikacją rządową ani WORD i nie jest z nimi powiązany. Korzysta z publicznie
+> dostępnego serwisu info-kierowca.pl na Twoim koncie.
+
 ## Co potrafi
 
-- **Logowanie raz** — przez login.gov.pl (Profil Zaufany lub mObywatel) we wbudowanej przeglądarce.
-- **Automatyczne ponowne logowanie** — sesja info-kierowca.pl wygasa po ok. godzinie. Z zapisanym
-  loginem Profilu Zaufanego aplikacja loguje się sama w tle i **odczytuje kod z SMS-a, który przychodzi
-  na ten sam telefon** (wersja na komputer potrzebowała do tego parowania Google Messages Web).
-- **Sprawdzanie w tle** co 7 minut (do ustawienia), z zachowaniem limitu serwisu (~10 wyszukiwań/h) —
-  aplikacja sama czeka zamiast przekraczać limit.
-- **Powiadomienie** z dźwiękiem i wibracją, gdy pojawi się wcześniejszy termin. Dotknięcie otwiera stronę
+- **Obserwuje do 3 ośrodków WORD** naraz — z filtrem godzin, rodzaju egzaminu (teoria/praktyka)
+  i najwcześniejszej akceptowalnej daty.
+- **Sprawdza w tle** co 7 minut (do ustawienia), z zachowaniem limitu serwisu (~10 wyszukiwań/h).
+- **Powiadamia** z dźwiękiem i wibracją, gdy pojawi się wcześniejszy termin. Dotknięcie otwiera stronę
   rezerwacji już zalogowaną.
-- Wyszukiwanie w 1 ośrodku lub w kilku naraz (do 5), filtr godzin, rodzaj egzaminu (teoria/praktyka),
-  najwcześniejsza akceptowalna data.
-- Numer PKK i kategoria pobierane automatycznie z konta po pierwszym zalogowaniu.
+- **Ostatnio złapane** — historia terminów wcześniejszych od Twojego, z godziną złapania i informacją,
+  czy termin jest nadal wolny.
+- **Logowanie raz** przez login.gov.pl (Profil Zaufany lub mObywatel); numer PKK i kategoria
+  pobierają się z konta.
+- **Ponowne logowanie** — sesja info-kierowca.pl wygasa po ok. godzinie. Z zapisanym loginem
+  Profilu Zaufanego aplikacja sama przeklikuje logowanie i wpisuje login i hasło. Wersja ze Sklepu Play
+  prosi Cię tylko o kod z SMS-a; wersja APK z GitHuba odczytuje go sama.
+- **Tryb demonstracyjny** z przykładowymi danymi (bez konta) — w sekcji „Do zrobienia”.
 
-Sprawdzanie tylko **czyta** dostępność terminów — aplikacja niczego sama nie rezerwuje.
-Rezerwację robisz Ty, jednym dotknięciem z powiadomienia.
+Aplikacja tylko **czyta** dostępność terminów — niczego sama nie rezerwuje.
 
-## Instalacja
+## Instalacja (Android)
 
-1. Wejdź w zakładkę **Actions** → ostatni udany „Build APK” → pobierz artefakt
-   `info-kierowca-mobile-apk` (albo plik `.apk` z zakładki **Releases**, jeśli jest).
-2. Otwórz plik `.apk` na telefonie i zezwól na instalację z tego źródła.
-3. Uruchom aplikację **Terminy WORD**.
+- **Sklep Play** — docelowo (zobacz [Publikacja w Google Play](#publikacja-w-google-play)).
+- **APK z GitHuba** — zakładka **Actions** → ostatni udany „Build Android” → artefakt `PrawkoRadar-apk`
+  (albo plik z zakładki **Releases**). Otwórz go na telefonie i zezwól na instalację z tego źródła.
 
 Wymagany Android 8.0 lub nowszy.
 
 ## Pierwsze uruchomienie
 
-1. **Zaloguj się** — przycisk „Zaloguj się” otwiera login.gov.pl. Po zalogowaniu okno zamyka się samo.
-2. **Ustawienia** — sprawdź numer PKK i kategorię (zwykle uzupełnione z konta), wybierz ośrodki WORD,
+1. **Zaloguj się** — przycisk „Zaloguj” otwiera login.gov.pl. Po zalogowaniu okno zamyka się samo.
+2. **Ustawienia** (zębatka) — sprawdź numer PKK i kategorię, wybierz do 3 ośrodków WORD,
    rodzaj egzaminu i datę egzaminu, na który już jesteś zapisany.
-3. (Zalecane) **Automatyczne logowanie** — w ustawieniach wpisz login i hasło Profilu Zaufanego
-   i zezwól na odbiór SMS.
-4. Na ekranie głównym naciśnij **Start**. W sekcji „Do zrobienia” aplikacja pokaże, jakich zgód
-   jeszcze brakuje — warto dać wszystkie:
-   - powiadomienia,
-   - **wyłączenie optymalizacji baterii** dla aplikacji (bez tego system może wstrzymywać sprawdzanie),
-   - „Alarmy i przypomnienia” (punktualne sprawdzanie),
-   - odbiór SMS (do automatycznego logowania).
+3. (Zalecane) w ustawieniach wpisz login i hasło Profilu Zaufanego.
+4. Naciśnij **Rozpocznij monitorowanie**. Sekcja „Do zrobienia” pokaże brakujące zgody:
+   powiadomienia, bateria „Bez ograniczeń”, „Alarmy i przypomnienia” (i SMS w wersji APK).
 
-### Android 13+ i zgoda na SMS
-
-Aplikacje instalowane spoza Sklepu Play mają zablokowane „ustawienia z ograniczeniami” (m.in. SMS).
-Jeśli przy zgodzie na SMS pojawi się komunikat o ograniczeniu: **Ustawienia telefonu → Aplikacje →
-Terminy WORD → ⋮ (w prawym górnym rogu) → Zezwól na ustawienia z ograniczeniami**, a potem nadaj zgodę
-na SMS jeszcze raz.
-
-Na telefonach Xiaomi/Huawei/Samsung warto też włączyć „Autostart” i wyłączyć „usypianie”
+W wersji APK na Androidzie 13+ zgoda na SMS bywa zablokowana jako „ustawienie z ograniczeniami”:
+**Ustawienia telefonu → Aplikacje → PrawkoRadar → ⋮ → Zezwól na ustawienia z ograniczeniami**,
+potem nadaj zgodę jeszcze raz. Na Xiaomi/Huawei/Samsung włącz też „Autostart” i wyłącz usypianie
 aplikacji w ustawieniach baterii producenta.
 
 ## Jak to działa
 
 - Logowanie odbywa się w WebView — aplikacja i wbudowana przeglądarka **dzielą te same ciasteczka**,
-  więc sesja z logowania jest używana do wyszukiwania, a odświeżenia tokenu wykonywane przez aplikację
-  utrzymują zalogowaną także przeglądarkę (dlatego „Rezerwacja” otwiera się od razu zalogowana).
+  więc sesja z logowania jest używana do wyszukiwania, a „Rezerwacja” otwiera się od razu zalogowana.
 - Co cykl aplikacja odświeża token (`/bknd/auth/api/v1/jwt/refresh`), a potem wywołuje to samo
   wyszukiwanie, którego używa strona rezerwacji (`MultipleCentersExams` lub `OneCenterExam`).
-- Sesja ma twardy limit ok. 1 h niezależnie od odświeżania. Z Profilem Zaufanym aplikacja loguje się
-  ponownie 5 minut przed końcem: w niewidocznym WebView przeklikuje login.gov.pl → Profil Zaufany,
-  wpisuje dane, czeka na SMS z 8-cyfrowym kodem i go zatwierdza. Po nieudanych próbach czeka coraz
-  dłużej (1, 2, 5, 15 min), a po 4 porażkach z rzędu albo błędnym haśle przestaje i wysyła
-  powiadomienie — dotknięcie otwiera to samo logowanie na ekranie, zwykle kończy się samo.
-- Z mObywatelem (bez Profilu Zaufanego) po wygaśnięciu sesji dostaniesz powiadomienie z prośbą o
-  ponowne zalogowanie.
+- Sesja ma twardy limit ok. 1 h. W wersji APK aplikacja loguje się ponownie w niewidocznym WebView
+  i sama wpisuje 8-cyfrowy kod z SMS-a; po kolejnych porażkach czeka coraz dłużej (1, 2, 5, 15 min),
+  a po 4 z rzędu przestaje i wysyła powiadomienie. W wersji ze Sklepu Play od razu przychodzi
+  powiadomienie — dotknięcie otwiera logowanie z wpisanym loginem i hasłem, podajesz tylko kod.
 - Sprawdzanie budzi telefon alarmem (działa też w trybie Doze); między sprawdzeniami telefon śpi.
 
 ### Prywatność
 
-- Hasło Profilu Zaufanego jest szyfrowane kluczem z Android Keystore i nigdzie nie jest wysyłane
-  poza formularz logowania gov.pl.
-- Z SMS-ów aplikacja wyciąga tylko 8-cyfrowy kod Profilu Zaufanego i trzyma go wyłącznie w pamięci;
-  innych wiadomości nie zapisuje.
-- Numer PKK i ciasteczka sesji trafiają wyłącznie do info-kierowca.pl. Z profilu PKK zapisywany jest
-  tylko numer i kategoria (bez PESEL-u i danych osobowych).
+- Hasło Profilu Zaufanego jest szyfrowane kluczem z Android Keystore (na iPhonie: pęk kluczy)
+  i nigdzie nie jest wysyłane poza formularz logowania gov.pl.
+- Wersja APK wyciąga z SMS-ów tylko 8-cyfrowy kod Profilu Zaufanego i trzyma go wyłącznie w pamięci.
+- Numer PKK i ciasteczka sesji trafiają wyłącznie do info-kierowca.pl. Aplikacja nie ma własnych
+  serwerów ani analityki.
 
 > Aplikacja korzysta z nieudokumentowanego API info-kierowca.pl, które może się w każdej chwili
-> zmienić lub zostać zablokowane. Używasz na własne ryzyko i zgodnie z regulaminem serwisu.
-> Automatyczne logowanie zależy od wyglądu stron gov.pl — po zmianach na tych stronach może wymagać
-> poprawek; zawsze możesz dokończyć logowanie ręcznie.
+> zmienić lub zostać zablokowane. Automatyczne logowanie zależy od wyglądu stron gov.pl.
 
 ## Budowanie
 
 ```bash
-./gradlew :core:test            # testy logiki (bez Android SDK: CORE_ONLY=1 ./gradlew :core:test)
-./gradlew :app:assembleRelease  # wymaga Android SDK
+./gradlew :core:test                 # testy logiki (bez Android SDK: CORE_ONLY=1 ./gradlew :core:test)
+./gradlew :app:bundlePlayRelease     # paczka .aab do Sklepu Play
+./gradlew :app:assembleFullRelease   # .apk do instalacji z pliku (z odczytem SMS)
 ```
 
-- `core/` — czysty Kotlin: budowanie zapytań, parsowanie terminów, limity, automat logowania przez
-  Profil Zaufany (testowany bez telefonu).
-- `app/` — aplikacja Android: usługa w tle, alarmy, powiadomienia, WebView, odbiór SMS, ekrany.
+- `core/` — czysty Kotlin: zapytania, parsowanie terminów, limity, historia złapanych terminów,
+  automat logowania przez Profil Zaufany (testowany bez telefonu).
+- `app/` — aplikacja Android. Dwie wersje (*flavors*):
+  - `play` — do Sklepu Play: bez uprawnień `RECEIVE_SMS` i `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`,
+    których Google Play nie dopuszcza w takiej aplikacji;
+  - `full` — APK z GitHuba: dodatkowo odczyt kodu z SMS-a i prośba o wyłączenie optymalizacji baterii
+    (`app/src/full/AndroidManifest.xml`).
+- `docs/brand/` — logo i grafiki (patrz niżej), `docs/screenshots/` — zrzuty ekranu robione
+  automatycznie przez workflow „Screenshots” w trybie demonstracyjnym.
 
-### Stały klucz do podpisywania (żeby aktualizacje instalowały się na starą wersję)
+### Klucz do podpisywania (wymagany do Sklepu Play)
 
-Bez klucza każda kompilacja w GitHub Actions jest podpisana innym, jednorazowym kluczem i przed
-instalacją nowej wersji trzeba odinstalować starą. Żeby tego uniknąć, wygeneruj klucz raz:
+Wygeneruj raz *upload key* i trzymaj plik u siebie (nie w repozytorium):
 
 ```bash
-keytool -genkeypair -v -keystore release.jks -alias ikmobile -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 release.jks
+keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 upload.jks
 ```
 
-i dodaj w repozytorium (**Settings → Secrets and variables → Actions**) sekrety:
-`SIGNING_KEYSTORE_BASE64` (wynik `base64`), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` (`ikmobile`),
-`SIGNING_KEY_PASSWORD`. Plik `release.jks` trzymaj u siebie — nie wrzucaj go do repozytorium.
+W repozytorium (**Settings → Secrets and variables → Actions**) dodaj sekrety:
+`SIGNING_KEYSTORE_BASE64` (wynik `base64`), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` (`upload`),
+`SIGNING_KEY_PASSWORD`. Każdy „Build Android” daje wtedy podpisane `PrawkoRadar-play.aab` i `PrawkoRadar.apk`.
 
-Wydanie z plikiem `.apk` w zakładce Releases powstaje po wypchnięciu tagu, np. `git tag v0.1.0 && git push --tags`.
+## Publikacja w Google Play
+
+1. [Play Console](https://play.google.com/console) → **Utwórz aplikację** „PrawkoRadar”, język polski,
+   aplikacja, bezpłatna.
+2. Włącz **Podpisywanie aplikacji przez Google Play** i wgraj `PrawkoRadar-play.aab` (artefakt
+   `PrawkoRadar-google-play-aab`) najpierw na ścieżkę **testów wewnętrznych**. Nazwa pakietu
+   `io.github.lojteek.prawkoradar` jest ustalona na zawsze po pierwszym wgraniu — zmień ją w
+   `app/build.gradle.kts` wcześniej, jeśli chcesz inną.
+3. **Karta sklepu** — grafiki z `docs/brand/`: ikona `play-icon-512.png`, grafika promocyjna
+   `play-feature-graphic.png` (1024×500), zrzuty z `docs/screenshots/android-*.png`.
+4. **Treść aplikacji**:
+   - *Polityka prywatności* — wymagany adres URL (np. strona GitHub Pages z opisem z sekcji „Prywatność”).
+   - *Bezpieczeństwo danych* — aplikacja nie zbiera danych dla siebie; dane logowania są szyfrowane
+     na urządzeniu i wysyłane tylko do gov.pl / info-kierowca.pl.
+   - *Usługi na pierwszym planie* — zadeklaruj typ **specialUse** z opisem: cykliczne sprawdzanie
+     wybranych przez użytkownika terminów egzaminu i powiadomienie o wcześniejszym terminie; Google prosi
+     o krótkie nagranie ekranu.
+   - *Alarmy* — `SCHEDULE_EXACT_ALARM` służy do punktualnych sprawdzeń, użytkownik włącza je sam.
+   - *Dostęp do aplikacji* — recenzent nie zaloguje się Profilem Zaufanym: opisz tryb demonstracyjny
+     („Do zrobienia → Zobacz przykład”) i dołącz nagranie.
+   - W opisie wyraźnie zaznacz, że aplikacja **nie jest powiązana** z administracją rządową ani WORD
+     (zasady Google dotyczące aplikacji z informacjami rządowymi).
+5. Po testach wewnętrznych: konto osobiste w Play Console wymaga **testów zamkniętych z min. 12
+   testerami przez 14 dni** przed publikacją produkcyjną.
+
+## Logo i grafiki
+
+`docs/brand/` (generowane skryptem `docs/brand/logo.py`; zmiana kolorów lub kształtu → uruchom ponownie):
+
+| Plik | Do czego |
+| --- | --- |
+| `logo.svg`, `logo.png`, `logo-white.svg/png` | logo z nazwą (jasne / ciemne tło) |
+| `logo-mark.svg`, `logo-mark-512.png` | sam znak |
+| `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | strona www, PWA |
+| `og-image.png` (1200×630), `social-banner.png` | podgląd linku w social media, baner |
+| `web-hero-background.svg/png` | tło nagłówka strony |
+| `play-icon-512.png`, `play-feature-graphic.png` | Sklep Play |
+| `app-store-icon-1024.png` | App Store |
+
+Znak: litera **L** z tablicy nauki jazdy, której ramiona są osiami radaru — fale i zielony punkt to
+złapany termin.
 
 ## iOS
 
@@ -134,12 +168,12 @@ Potrzebny Mac z Xcode 16+ i [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 ```bash
 brew install xcodegen
 cd ios
-xcodegen generate        # tworzy TerminyWORD.xcodeproj z project.yml
-open TerminyWORD.xcodeproj
+xcodegen generate        # tworzy PrawkoRadar.xcodeproj z project.yml
+open PrawkoRadar.xcodeproj
 ```
 
-1. W Xcode: target **TerminyWORD → Signing & Capabilities** — wybierz swój zespół (Team). Jeśli
-   identyfikator `io.github.lojteek.ikmobile` jest zajęty, zmień `PRODUCT_BUNDLE_IDENTIFIER` w
+1. W Xcode: target **PrawkoRadar → Signing & Capabilities** — wybierz swój zespół (Team). Jeśli
+   identyfikator `io.github.lojteek.prawkoradar` jest zajęty, zmień `PRODUCT_BUNDLE_IDENTIFIER` w
    `project.yml` (i `bundleIdPrefix`) i wygeneruj projekt ponownie.
 2. W App Store Connect utwórz aplikację z tym samym Bundle ID.
 3. **Product → Archive → Distribute App → App Store Connect**. Numer wersji i kompilacji zmieniasz

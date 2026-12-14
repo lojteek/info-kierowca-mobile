@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Takes screenshots of the Android app in demo mode. Runs inside the emulator job.
 set -euo pipefail
-PKG=io.github.lojteek.ikmobile
+PKG=io.github.lojteek.prawkoradar
 OUT=screenshots
 mkdir -p "$OUT"
 
@@ -11,7 +11,7 @@ adb shell settings put secure show_first_crash_dialog_dev_option 0 || true
 sleep 60
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
 
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/play/debug/app-play-debug.apk
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 
 # Clean status bar: 9:41, full battery, full Wi-Fi.
@@ -26,9 +26,9 @@ demo notifications -e visible false
 launch() {
   adb shell am force-stop "$PKG"
   if [ -n "${1:-}" ]; then
-    adb shell am start -W -n "$PKG/.MainActivity" --ez demo true --es screen "$1" > /dev/null
+    adb shell am start -W -n "$PKG/io.github.lojteek.ikmobile.MainActivity" --ez demo true --es screen "$1" > /dev/null
   else
-    adb shell am start -W -n "$PKG/.MainActivity" --ez demo true > /dev/null
+    adb shell am start -W -n "$PKG/io.github.lojteek.ikmobile.MainActivity" --ez demo true > /dev/null
   fi
   sleep 6
 }

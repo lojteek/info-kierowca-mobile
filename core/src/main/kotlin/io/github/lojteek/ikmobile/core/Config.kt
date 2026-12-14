@@ -39,7 +39,7 @@ data class MonitorConfig(
     /** Empty when the configuration can be used for searching; otherwise what is missing. */
     fun problems(): List<String> = buildList {
         if (organizationIds.isEmpty()) add("Wybierz co najmniej jeden WORD")
-        if (organizationIds.distinct().size > Api.SEARCH_ORG_ID_COUNT) add("Można obserwować najwyżej ${Api.SEARCH_ORG_ID_COUNT} ośrodków")
+        if (organizationIds.distinct().size > Api.MAX_WATCHED_CENTERS) add("Można obserwować najwyżej ${Api.MAX_WATCHED_CENTERS} ośrodki")
         if (profileNumber.isBlank()) add("Podaj numer PKK")
         if (category <= 0) add("Wybierz kategorię")
         if (examTypes.isEmpty()) add("Wybierz rodzaj egzaminu")

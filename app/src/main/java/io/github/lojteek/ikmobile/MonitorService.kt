@@ -128,6 +128,7 @@ class MonitorService : Service() {
             store.authNotified = true
             val why = when {
                 !Credentials.has(this) -> "Zaloguj się w aplikacji (mObywatel lub Profil Zaufany)."
+                !Features.readsSms(this) -> "Wpiszę login i hasło Profilu Zaufanego — podasz tylko kod z SMS-a."
                 !store.autoRelogin -> "Automatyczne logowanie jest wyłączone."
                 store.reloginPaused -> "Automatyczne logowanie wstrzymane: ${store.reloginLastError}."
                 else -> "Automatyczne logowanie ponowi próbę o ${Ui.time(store.reloginNextAttemptAt)}."

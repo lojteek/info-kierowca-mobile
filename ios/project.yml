@@ -1,4 +1,4 @@
-name: TerminyWORD
+name: PrawkoRadar
 options:
   bundleIdPrefix: io.github.lojteek
   deploymentTarget:
@@ -16,17 +16,17 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
 
 targets:
-  TerminyWORD:
+  PrawkoRadar:
     type: application
     platform: iOS
     sources:
-      - path: TerminyWORD
+      - path: PrawkoRadar
     dependencies:
       - package: IKCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.lojteek.ikmobile
-        PRODUCT_NAME: TerminyWORD
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.lojteek.prawkoradar
+        PRODUCT_NAME: PrawkoRadar
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -35,9 +35,9 @@ targets:
         DEVELOPMENT_TEAM: ""
         ENABLE_PREVIEWS: YES
     info:
-      path: TerminyWORD/Info.plist
+      path: PrawkoRadar/Info.plist
       properties:
-        CFBundleDisplayName: Terminy WORD
+        CFBundleDisplayName: PrawkoRadar
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
@@ -47,16 +47,16 @@ targets:
         UIBackgroundModes:
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
-          - io.github.lojteek.ikmobile.refresh
+          - io.github.lojteek.prawkoradar.refresh
         ITSAppUsesNonExemptEncryption: false
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
 
 schemes:
-  TerminyWORD:
+  PrawkoRadar:
     build:
       targets:
-        TerminyWORD: all
+        PrawkoRadar: all
     run:
       config: Debug
     archive:

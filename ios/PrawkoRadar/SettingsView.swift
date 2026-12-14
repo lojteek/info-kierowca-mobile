@@ -64,7 +64,7 @@ struct SettingsView: View {
                         IconBadge(systemName: "mappin.circle.fill", color: Theme.red)
                         VStack(alignment: .leading, spacing: 4) {
                             if centers.isEmpty {
-                                Text("Wybierz ośrodki…").foregroundStyle(.secondary)
+                                Text("Wybierz do \(Api.maxWatchedCenters) ośrodków…").foregroundStyle(.secondary)
                             } else {
                                 ForEach(centers, id: \.self) { Text(Catalog.centerName($0)) }
                             }
@@ -73,7 +73,7 @@ struct SettingsView: View {
                     }
                 }
             } header: {
-                Text("Ośrodki WORD (1–\(Api.searchOrgIdCount))")
+                Text("Ośrodki WORD (maks. \(Api.maxWatchedCenters))")
             }
 
             Section {
@@ -272,16 +272,16 @@ struct CentersPicker: View {
                 }
             }
             .foregroundStyle(.primary)
-            .disabled(!selection.contains(center.id) && selection.count >= Api.searchOrgIdCount)
+            .disabled(!selection.contains(center.id) && selection.count >= Api.maxWatchedCenters)
         }
         .searchable(text: $query, prompt: "Miasto lub nazwa")
-        .navigationTitle("Wybrane: \(selection.count)/\(Api.searchOrgIdCount)")
+        .navigationTitle("Wybrane: \(selection.count)/\(Api.maxWatchedCenters)")
     }
 
     private func toggle(_ id: Int) {
         if let i = selection.firstIndex(of: id) {
             selection.remove(at: i)
-        } else if selection.count < Api.searchOrgIdCount {
+        } else if selection.count < Api.maxWatchedCenters {
             selection.append(id)
         }
     }

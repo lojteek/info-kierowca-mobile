@@ -89,12 +89,12 @@ class SettingsActivity : Activity() {
         c.addFull(exam)
 
         // Centers.
-        section(c, "Ośrodki WORD (1–${Api.SEARCH_ORG_ID_COUNT})")
+        section(c, "Ośrodki WORD (maks. ${Api.MAX_WATCHED_CENTERS})")
         val centersCard = Ui.card(this, 14)
         selectedCenters = config?.organizationIds?.toMutableList() ?: mutableListOf()
         centersChips = FlowLayout(this, dp(8))
         centersCard.addFull(centersChips)
-        centersCard.addFull(secondaryButton("Wybierz ośrodki", R.drawable.ic_location) { pickCenters() }, 12)
+        centersCard.addFull(secondaryButton("Wybierz ośrodki (do ${Api.MAX_WATCHED_CENTERS})", R.drawable.ic_location) { pickCenters() }, 12)
         c.addFull(centersCard)
         updateCentersButton()
 
@@ -129,8 +129,14 @@ class SettingsActivity : Activity() {
         val pz = Ui.card(this, 14)
         pz.addFull(
             hint(
-                "Sesja info-kierowca.pl wygasa po ok. godzinie. Z zapisanym loginem Profilu Zaufanego aplikacja " +
-                    "loguje się sama w tle i odczytuje kod z SMS-a, który przychodzi na ten telefon. " +
+                "Sesja info-kierowca.pl wygasa po ok. godzinie. " +
+                    (
+                        if (Features.readsSms(this)) {
+                            "Z zapisanym loginem Profilu Zaufanego aplikacja loguje się sama w tle i odczytuje kod z SMS-a, który przychodzi na ten telefon. "
+                        } else {
+                            "Z zapisanym loginem Profilu Zaufanego aplikacja sama przeklika logowanie i wpisze login i hasło — Ty podajesz tylko kod z SMS-a. "
+                        }
+                        ) +
                     "Hasło jest szyfrowane kluczem z Android Keystore i nie opuszcza telefonu.",
             ).apply { setPadding(0, 0, 0, dp(10)) },
         )
@@ -172,7 +178,7 @@ class SettingsActivity : Activity() {
             12,
         )
 
-        setContentView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(c) })
+        setContentView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; fitsSystemWindows = true; addView(c) })
     }
 
     private lateinit var centersChips: FlowLayout
@@ -277,14 +283,14 @@ class SettingsActivity : Activity() {
         val checked = all.map { it.id in selectedCenters }.toBooleanArray()
         val chosen = selectedCenters.toMutableList()
         AlertDialog.Builder(this)
-            .setTitle("Wybierz do ${Api.SEARCH_ORG_ID_COUNT} ośrodków")
+            .setTitle("Wybierz do ${Api.MAX_WATCHED_CENTERS} ośrodków")
             .setMultiChoiceItems(labels, checked) { dialog, which, isChecked ->
                 val id = all[which].id
                 if (isChecked) {
-                    if (chosen.size >= Api.SEARCH_ORG_ID_COUNT) {
+                    if (chosen.size >= Api.MAX_WATCHED_CENTERS) {
                         (dialog as AlertDialog).listView.setItemChecked(which, false)
                         checked[which] = false
-                        Toast.makeText(this, "Najwyżej ${Api.SEARCH_ORG_ID_COUNT} ośrodków", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Najwyżej ${Api.MAX_WATCHED_CENTERS} ośrodki", Toast.LENGTH_SHORT).show()
                     } else if (id !in chosen) chosen.add(id)
                 } else chosen.remove(id)
             }
@@ -321,7 +327,9 @@ class SettingsActivity : Activity() {
         store.reloginFailures = 0
         store.reloginNextAttemptAt = 0
         updatePzState()
-        if (checkSelfPermission(Manifest.permission.RECEIVE_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (Features.readsSms(this) &&
+            checkSelfPermission(Manifest.permission.RECEIVE_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
             requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), 1)
         }
         Toast.makeText(this, "Zapisano", Toast.LENGTH_SHORT).show()

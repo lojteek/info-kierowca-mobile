@@ -5,9 +5,9 @@ import java.time.LocalDateTime
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class CoreTest {
     private val config = MonitorConfig(
@@ -151,6 +151,21 @@ class CoreTest {
             }
             else -> null
         }
+    }
+
+    @Test
+    fun caughtSlotsKeepFirstSightingAndLimit() {
+        val a = Slot(26, "WORD Warszawa M/E Bemowo", ExamType.PRACTICE, java.time.LocalDateTime.of(2027, 1, 5, 10, 20), 1, null)
+        val b = a.copy(dateTime = a.dateTime.plusDays(1))
+        var history = CaughtSlot.record(emptyList(), listOf(a), 1_000)
+        history = CaughtSlot.record(history, listOf(a.copy(places = 3), b), 2_000)
+        assertEquals(listOf(b.signature, a.signature), history.map { it.slot.signature })
+        assertEquals(1_000, history.last().foundAtMillis)
+        assertEquals(history, CaughtSlot.listFromJson(CaughtSlot.listToJson(history)))
+        val many = (1..30L).map { a.copy(dateTime = a.dateTime.plusHours(it)) }
+        assertEquals(CaughtSlot.LIMIT, CaughtSlot.record(history, many, 3_000).size)
+        assertTrue(config.copy(organizationIds = listOf(1, 2, 3, 4)).problems().isNotEmpty())
+        assertTrue(config.copy(organizationIds = listOf(1, 2, 3)).problems().isEmpty())
     }
 
     @Test

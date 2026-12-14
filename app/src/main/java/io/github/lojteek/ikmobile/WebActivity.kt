@@ -138,6 +138,7 @@ class WebActivity : Activity() {
             }
         }
         root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.fitsSystemWindows = true
         setContentView(root)
 
         if (loginMode) {
@@ -182,7 +183,9 @@ class WebActivity : Activity() {
             Toast.makeText(this, "Brak zapisanych danych Profilu Zaufanego", Toast.LENGTH_LONG).show()
             return
         }
-        if (checkSelfPermission(Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) {
+        if (!Features.readsSms(this)) {
+            // Shown once the form asks for the code.
+        } else if (checkSelfPermission(Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), 1)
             status.text = "Bez zgody na SMS wpisz kod ręcznie, gdy przyjdzie."
         }

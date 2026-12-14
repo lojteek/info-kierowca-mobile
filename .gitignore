@@ -11,7 +11,7 @@ local.properties
 
 # iOS: the Xcode project is generated from ios/project.yml by XcodeGen
 ios/*.xcodeproj
-ios/TerminyWORD/Info.plist
+ios/PrawkoRadar/Info.plist
 ios/IKCore/.build/
 ios/IKCore/.swiftpm/
 xcuserdata/
