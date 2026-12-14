@@ -39,6 +39,11 @@ enum Notifier {
              body: "Dotknij, aby zalogować się ponownie — sprawdzanie ruszy samo.", route: "login")
     }
 
+    static func accessEnded() {
+        post(id: authId, title: "Radar zatrzymany",
+             body: "Twój dostęp wygasł. Kup kolejne \(Access.days) dni w zakładce Konto.", route: "konto")
+    }
+
     /// Reminds to log in again shortly before the ~1 h session ceiling.
     static func scheduleSessionReminder(capturedAt: Date) {
         let fireAt = capturedAt.addingTimeInterval(Api.sessionLifetime - Api.sessionWarningLead)

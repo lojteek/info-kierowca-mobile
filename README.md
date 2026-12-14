@@ -20,7 +20,7 @@ Wersja mobilna projektu [info-kierowca-notifier](https://github.com/FilipNowakow
 
 - **Obserwuje do 3 ośrodków WORD** naraz — z filtrem godzin, rodzaju egzaminu (teoria/praktyka)
   i najwcześniejszej akceptowalnej daty.
-- **Sprawdza w tle** co 7 minut (do ustawienia), z zachowaniem limitu serwisu (~10 wyszukiwań/h).
+- **Sprawdza w tle** co 6 minut (do ustawienia; częściej serwis nie pozwala), z zachowaniem limitu serwisu (~10 wyszukiwań/h).
 - **Powiadamia** z dźwiękiem i wibracją, gdy pojawi się wcześniejszy termin. Dotknięcie otwiera stronę
   rezerwacji już zalogowaną.
 - **Ostatnio złapane** — historia terminów wcześniejszych od Twojego, z godziną złapania i informacją,
@@ -30,7 +30,8 @@ Wersja mobilna projektu [info-kierowca-notifier](https://github.com/FilipNowakow
 - **Ponowne logowanie** — sesja info-kierowca.pl wygasa po ok. godzinie. Z zapisanym loginem
   Profilu Zaufanego aplikacja sama przeklikuje logowanie i wpisuje login i hasło. Wersja ze Sklepu Play
   prosi Cię tylko o kod z SMS-a; wersja APK z GitHuba odczytuje go sama.
-- **Tryb demonstracyjny** z przykładowymi danymi (bez konta) — w sekcji „Do zrobienia”.
+- **Konto PrawkoRadar** (e-mail, Google, Apple) i dostęp **20 zł za 30 dni** — jednorazowo, bez odnawiania.
+- **Tryb demonstracyjny** z przykładowymi danymi — ekran logowania → „Zobacz przykład bez konta”.
 
 Aplikacja tylko **czyta** dostępność terminów — niczego sama nie rezerwuje.
 
@@ -44,12 +45,26 @@ Wymagany Android 8.0 lub nowszy.
 
 ## Pierwsze uruchomienie
 
-1. **Zaloguj się** — przycisk „Zaloguj” otwiera login.gov.pl. Po zalogowaniu okno zamyka się samo.
-2. **Ustawienia** (zębatka) — sprawdź numer PKK i kategorię, wybierz do 3 ośrodków WORD,
-   rodzaj egzaminu i datę egzaminu, na który już jesteś zapisany.
-3. (Zalecane) w ustawieniach wpisz login i hasło Profilu Zaufanego.
-4. Naciśnij **Rozpocznij monitorowanie**. Sekcja „Do zrobienia” pokaże brakujące zgody:
-   powiadomienia, bateria „Bez ograniczeń”, „Alarmy i przypomnienia” (i SMS w wersji APK).
+1. **Konto PrawkoRadar** — zaloguj się lub załóż konto (e-mail i hasło, Google albo Apple).
+2. **Połącz info-kierowca.pl** — logowanie przez login.gov.pl (Profil Zaufany, mObywatel, bank).
+   Numer PKK i kategoria pobiorą się same.
+3. **Wstępna konfiguracja** — do 3 ośrodków WORD, rodzaj egzaminu (teoria / praktyka), kategoria,
+   Twój obecny termin, godziny i data „szukaj od”.
+4. **Włącz radar.** Monitorowanie wymaga dostępu **20 zł za 30 dni** (jednorazowo, bez odnawiania)
+   — kupisz go w zakładce **Konto**.
+
+Potem aplikacja ma cztery zakładki na dole:
+
+| Zakładka | Co tam jest |
+|---|---|
+| **Terminy** | najbliższy wolny termin wcześniejszy od Twojego (z przyciskiem „Zarezerwuj”), „Ostatnio złapane” i wszystkie wolne terminy |
+| **Monitoring** | radar z odliczaniem do następnego sprawdzenia, start/stop, „Gdzie i kiedy” (ośrodki, egzamin, kategoria, termin, godziny, PKK) |
+| **Konto** | konto PrawkoRadar, dostęp 20 zł / 30 dni, połączenie z info-kierowca.pl, automatyczne logowanie Profilem Zaufanym |
+| **Ustawienia** | częstotliwość sprawdzania, „Sprawdź teraz”, zgody telefonu, pomoc, konfiguracja od nowa, dziennik |
+
+**Dlaczego nie co minutę?** info-kierowca.pl pozwala na ok. 10 wyszukiwań w ciągu godziny i po
+przekroczeniu zwraca błąd 429 (blokada wyszukiwania). Dlatego radar sprawdza co 6 minut — jedno
+sprawdzenie obejmuje wszystkie wybrane ośrodki — a ekran pokazuje odliczanie do następnego.
 
 W wersji APK na Androidzie 13+ zgoda na SMS bywa zablokowana jako „ustawienie z ograniczeniami”:
 **Ustawienia telefonu → Aplikacje → PrawkoRadar → ⋮ → Zezwól na ustawienia z ograniczeniami**,
@@ -73,8 +88,10 @@ aplikacji w ustawieniach baterii producenta.
 - Hasło Profilu Zaufanego jest szyfrowane kluczem z Android Keystore (na iPhonie: pęk kluczy)
   i nigdzie nie jest wysyłane poza formularz logowania gov.pl.
 - Wersja APK wyciąga z SMS-ów tylko 8-cyfrowy kod Profilu Zaufanego i trzyma go wyłącznie w pamięci.
-- Numer PKK i ciasteczka sesji trafiają wyłącznie do info-kierowca.pl. Aplikacja nie ma własnych
-  serwerów ani analityki.
+- Numer PKK i ciasteczka sesji trafiają wyłącznie do info-kierowca.pl.
+- Konto PrawkoRadar (adres e-mail lub konto Google/Apple) obsługuje Firebase Authentication,
+  a zakupy — RevenueCat (identyfikator konta i historia zakupów). Aplikacja nie ma analityki.
+- Konto można usunąć w aplikacji: **Konto → Usuń konto** (wymóg App Store i Google Play).
 
 > Aplikacja korzysta z nieudokumentowanego API info-kierowca.pl, które może się w każdej chwili
 > zmienić lub zostać zablokowane. Automatyczne logowanie zależy od wyglądu stron gov.pl.
@@ -111,10 +128,51 @@ W repozytorium (**Settings → Secrets and variables → Actions**) dodaj sekret
 `SIGNING_KEYSTORE_BASE64` (wynik `base64`), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` (`upload`),
 `SIGNING_KEY_PASSWORD`. Każdy „Build Android” daje wtedy podpisane `PrawkoRadar-play.aab` i `PrawkoRadar.apk`.
 
+## Konta i płatności (Firebase + RevenueCat)
+
+Bez tych kluczy aplikacja też się buduje: nie pyta o konto, a radar działa za darmo (wygodne do testów).
+
+### Firebase Authentication (logowanie)
+
+1. [console.firebase.google.com](https://console.firebase.google.com) → nowy projekt „PrawkoRadar”.
+2. **Authentication → Sign-in method** — włącz: *E-mail/hasło*, *Google*, *Apple*.
+3. **Aplikacja Android** (`io.github.lojteek.prawkoradar`) — dodaj odciski SHA-1 i SHA-256 klucza
+   do podpisywania (upload key) **oraz** klucza z Play Console (*Podpisywanie aplikacji*), inaczej
+   logowanie Google nie zadziała. Z pobranego `google-services.json` przepisz do sekretów GitHuba:
+   - `FIREBASE_API_KEY` — `client[0].api_key[0].current_key`
+   - `FIREBASE_ANDROID_APP_ID` — `client[0].client_info.mobilesdk_app_id`
+   - `FIREBASE_PROJECT_ID` — `project_info.project_id`
+   - `GOOGLE_WEB_CLIENT_ID` — `oauth_client` z `client_type: 3` (klient „Web”)
+   Lokalnie te same nazwy możesz wpisać do `~/.gradle/gradle.properties`.
+4. **Aplikacja iOS** (`io.github.lojteek.prawkoradar`) — pobierz `GoogleService-Info.plist` i połóż
+   go w `ios/PrawkoRadar/` (jest w `.gitignore`). Utwórz `ios/Config/Secrets.xcconfig`:
+   ```
+   GOOGLE_REVERSED_CLIENT_ID = <REVERSED_CLIENT_ID z GoogleService-Info.plist>
+   REVENUECAT_IOS_KEY = appl_...
+   ```
+5. **Apple** — w Xcode dodaj capability *Sign in with Apple* (projekt już ją deklaruje). Logowanie
+   przez Apple na Androidzie wymaga jeszcze w Firebase: *Services ID*, klucza i Team ID z
+   [developer.apple.com](https://developer.apple.com) (instrukcja w panelu Firebase przy dostawcy Apple).
+
+### RevenueCat (płatność 20 zł / 30 dni)
+
+1. **Produkt `prawkoradar_30_dni`, cena 19,99–20 zł:**
+   - Play Console → *Produkty w aplikacji* → **produkt jednorazowy** (konsumpcyjny);
+   - App Store Connect → *In-App Purchases* → **Non-Renewing Subscription**.
+2. [app.revenuecat.com](https://app.revenuecat.com) → projekt z dwiema aplikacjami (Play Store i App
+   Store), dodaj produkt w obu, utwórz **Offering** „default” (oznaczony jako *current*) z jednym
+   pakietem zawierającym ten produkt. Entitlementy nie są potrzebne — aplikacja liczy 30 dni od zakupu
+   i dolicza kolejne zakupy.
+3. Klucze publiczne SDK: `goog_...` → sekret `REVENUECAT_ANDROID_KEY`, `appl_...` → `REVENUECAT_IOS_KEY`
+   w `ios/Config/Secrets.xcconfig`.
+
+Zakupy są przypisane do konta PrawkoRadar (identyfikator użytkownika RevenueCat = uid z Firebase),
+więc po zalogowaniu na innym telefonie dostęp jest od razu widoczny.
+
 ## Publikacja w Google Play
 
 1. [Play Console](https://play.google.com/console) → **Utwórz aplikację** „PrawkoRadar”, język polski,
-   aplikacja, bezpłatna.
+   aplikacja, bezpłatna (z zakupami w aplikacji).
 2. Włącz **Podpisywanie aplikacji przez Google Play** i wgraj `PrawkoRadar-play.aab` (artefakt
    `PrawkoRadar-google-play-aab`) najpierw na ścieżkę **testów wewnętrznych**. Nazwa pakietu
    `io.github.lojteek.prawkoradar` jest ustalona na zawsze po pierwszym wgraniu — zmień ją w
@@ -123,14 +181,15 @@ W repozytorium (**Settings → Secrets and variables → Actions**) dodaj sekret
    `play-feature-graphic.png` (1024×500), zrzuty z `docs/screenshots/android-*.png`.
 4. **Treść aplikacji**:
    - *Polityka prywatności* — wymagany adres URL (np. strona GitHub Pages z opisem z sekcji „Prywatność”).
-   - *Bezpieczeństwo danych* — aplikacja nie zbiera danych dla siebie; dane logowania są szyfrowane
-     na urządzeniu i wysyłane tylko do gov.pl / info-kierowca.pl.
+   - *Bezpieczeństwo danych* — zbierany jest adres e-mail i identyfikator użytkownika (konto,
+     Firebase) oraz historia zakupów (RevenueCat); dane logowania gov.pl są szyfrowane na urządzeniu
+     i wysyłane tylko do gov.pl / info-kierowca.pl. Zaznacz, że konto można usunąć w aplikacji.
    - *Usługi na pierwszym planie* — zadeklaruj typ **specialUse** z opisem: cykliczne sprawdzanie
      wybranych przez użytkownika terminów egzaminu i powiadomienie o wcześniejszym terminie; Google prosi
      o krótkie nagranie ekranu.
    - *Alarmy* — `SCHEDULE_EXACT_ALARM` służy do punktualnych sprawdzeń, użytkownik włącza je sam.
    - *Dostęp do aplikacji* — recenzent nie zaloguje się Profilem Zaufanym: opisz tryb demonstracyjny
-     („Do zrobienia → Zobacz przykład”) i dołącz nagranie.
+     (ekran logowania → „Zobacz przykład bez konta”) i podaj testowe konto PrawkoRadar i dołącz nagranie.
    - W opisie wyraźnie zaznacz, że aplikacja **nie jest powiązana** z administracją rządową ani WORD
      (zasady Google dotyczące aplikacji z informacjami rządowymi).
 5. Po testach wewnętrznych: konto osobiste w Play Console wymaga **testów zamkniętych z min. 12
@@ -184,8 +243,8 @@ open PrawkoRadar.xcodeproj
 3. **Product → Archive → Distribute App → App Store Connect**. Numer wersji i kompilacji zmieniasz
    w `project.yml` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`).
 
-Gotowe w projekcie: ikona 1024×1024, `PrivacyInfo.xcprivacy` (UserDefaults, brak śledzenia i
-zbierania danych), `ITSAppUsesNonExemptEncryption = NO`, tryb tła „Background fetch”.
+Gotowe w projekcie: ikona 1024×1024, `PrivacyInfo.xcprivacy` (UserDefaults; e-mail, identyfikator
+użytkownika i historia zakupów — tylko do działania aplikacji, bez śledzenia), `ITSAppUsesNonExemptEncryption = NO`, tryb tła „Background fetch”.
 
 Uwagi do weryfikacji w App Review:
 
@@ -194,10 +253,14 @@ Uwagi do weryfikacji w App Review:
   działania (logowanie, ustawienia, powiadomienie o terminie). Bez tego zwykle kończy się
   odrzuceniem z wytycznej 2.1.
 - Przygotuj stronę z polityką prywatności (wymagana w App Store Connect): dane logowania w pęku
-  kluczy na urządzeniu, sesja i numer PKK wysyłane wyłącznie do info-kierowca.pl, brak serwerów
-  aplikacji, brak analityki.
-- W sekcji *App Privacy* zaznacz „Data Not Collected” — aplikacja nic nie wysyła poza
-  info-kierowca.pl i login.gov.pl.
+  kluczy na urządzeniu, sesja i numer PKK wysyłane wyłącznie do info-kierowca.pl, konto w Firebase,
+  zakupy w RevenueCat, brak analityki, usuwanie konta w aplikacji.
+- W sekcji *App Privacy* zaznacz: *Contact Info → Email Address*, *Identifiers → User ID*,
+  *Purchases → Purchase History* — powiązane z użytkownikiem, cel „App Functionality”, bez śledzenia.
+- W *App Review Information* podaj testowe konto PrawkoRadar (e-mail i hasło) z wykupionym dostępem
+  albo opisz tryb demonstracyjny („Zobacz przykład bez konta”).
+- Zakup `prawkoradar_30_dni` (Non-Renewing Subscription) wyślij do weryfikacji razem z pierwszą
+  wersją aplikacji.
 
 CI (`.github/workflows/ios.yml`) przy każdej zmianie w `ios/` uruchamia testy `IKCore` i kompiluje
 aplikację na symulator (bez podpisu), a wygenerowany projekt Xcode udostępnia jako artefakt.

@@ -8,6 +8,15 @@ options:
 packages:
   IKCore:
     path: IKCore
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: "12.0.0"
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    from: "9.0.0"
+  RevenueCat:
+    url: https://github.com/RevenueCat/purchases-ios-spm
+    from: "5.0.0"
 
 settings:
   base:
@@ -23,6 +32,20 @@ targets:
       - path: PrawkoRadar
     dependencies:
       - package: IKCore
+      - package: Firebase
+        product: FirebaseAuth
+      - package: GoogleSignIn
+        product: GoogleSignIn
+      - package: RevenueCat
+        product: RevenueCat
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig
+    entitlements:
+      path: PrawkoRadar/PrawkoRadar.entitlements
+      properties:
+        com.apple.developer.applesignin:
+          - Default
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.lojteek.prawkoradar
@@ -49,6 +72,12 @@ targets:
         BGTaskSchedulerPermittedIdentifiers:
           - io.github.lojteek.prawkoradar.refresh
         ITSAppUsesNonExemptEncryption: false
+        # Google sign-in returns to the app through this URL scheme.
+        CFBundleURLTypes:
+          - CFBundleURLSchemes:
+              - $(GOOGLE_REVERSED_CLIENT_ID)
+        # RevenueCat public iOS key (from Config/Secrets.xcconfig).
+        RevenueCatKey: $(REVENUECAT_IOS_KEY)
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
 

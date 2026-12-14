@@ -1,0 +1,13 @@
+// Build settings for keys that must not be committed.
+// Put the real values in Config/Secrets.xcconfig (ignored by git):
+//
+//   GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.1234567890-abcdef
+//   REVENUECAT_IOS_KEY = appl_XXXXXXXXXXXXXXXX
+//
+// GOOGLE_REVERSED_CLIENT_ID is REVERSED_CLIENT_ID from GoogleService-Info.plist.
+// Without these values the app builds and runs, only Google sign-in and payments are off.
+
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.placeholder
+REVENUECAT_IOS_KEY =
+
+#include? "Secrets.xcconfig"

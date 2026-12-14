@@ -47,9 +47,12 @@ shot() {
   echo "saved $1"
 }
 
-launch;              shot android-dashboard
-launch slots;        shot android-slots
-launch settings;     shot android-settings
+launch auth;         shot android-auth
+launch setup;        shot android-setup
+launch monitoring;   shot android-dashboard
+launch terminy;      shot android-slots
+launch konto;        shot android-account
+launch ustawienia;   shot android-settings
 launch notification
 adb shell cmd statusbar collapse || true
 adb shell cmd statusbar expand-notifications
@@ -57,5 +60,5 @@ sleep 4;             shot android-notification
 adb shell cmd statusbar collapse
 adb shell cmd uimode night yes
 sleep 3
-launch;              shot android-dashboard-dark
+launch monitoring;   shot android-dashboard-dark
 adb shell cmd uimode night no

@@ -27,10 +27,13 @@ jobs:
       - name: Build app (simulator, unsigned)
         working-directory: ios
         run: |
-          set -o pipefail
           xcodebuild -project PrawkoRadar.xcodeproj -scheme PrawkoRadar \
             -destination 'generic/platform=iOS Simulator' -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO build | tail -n 60
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 && status=0 || status=$?
+          grep -E "error:|\*\* BUILD" build.log | sort -u | head -n 80 || true
+          [ $status -eq 0 ] || tail -n 40 build.log
+          exit $status
 
       - name: Upload generated Xcode project
         uses: actions/upload-artifact@v4

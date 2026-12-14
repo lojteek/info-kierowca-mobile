@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import io.github.lojteek.ikmobile.core.Api
 import io.github.lojteek.ikmobile.core.CaughtSlot
 import io.github.lojteek.ikmobile.core.Category
 import io.github.lojteek.ikmobile.core.ExamType
@@ -52,6 +53,23 @@ class Store(context: Context) {
     var reloginNextAttemptAt by long("relogin_next_attempt_at", 0L)
     var reloginPaused by bool("relogin_paused", false)
     var reloginLastError by string("relogin_last_error", "")
+
+    /** Set after the first-run setup; older installs with a working config count as done. */
+    var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false) || config?.problems()?.isEmpty() == true
+        set(value) = prefs.edit().putBoolean("onboarded", value).apply()
+
+    /** End of paid access (epoch millis), cached from the store. */
+    var accessUntil by long("access_until", 0L)
+
+    /** Selected bottom tab. */
+    var tab by string("tab", "monitoring")
+
+    /** Changes the search settings; a new setup forgets the last notified slot. */
+    fun editConfig(change: (MonitorConfig) -> MonitorConfig) {
+        config = change(config ?: emptyConfig())
+        lastNotifiedSignature = ""
+    }
 
     var hits: List<Slot>
         get() = Slot.listFromJson(hitsJson)
@@ -104,6 +122,16 @@ class Store(context: Context) {
     }
 
     companion object {
+        /** Starting point for a new setup: category B, practical exam. */
+        fun emptyConfig() = MonitorConfig(
+            organizationIds = emptyList(),
+            category = 5,
+            profileNumber = "",
+            examTypes = setOf(ExamType.PRACTICE),
+            currentSlotDate = null,
+            searchStartDate = null,
+        )
+
         const val FILE = "ik_state"
 
         fun encodeConfig(c: MonitorConfig): String = JSONObject()
@@ -131,7 +159,7 @@ class Store(context: Context) {
                 searchStartDate = o.optString("searchStartDate").takeIf { it.isNotBlank() }?.let(LocalDate::parse),
                 earliestHour = o.optInt("earliestHour", 0),
                 latestHour = o.optInt("latestHour", 24),
-                pollIntervalSeconds = o.optInt("pollIntervalSeconds", 420),
+                pollIntervalSeconds = o.optInt("pollIntervalSeconds", Api.DEFAULT_POLL_INTERVAL_SECONDS),
             )
         } catch (e: Exception) {
             null

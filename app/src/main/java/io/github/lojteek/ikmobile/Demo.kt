@@ -52,6 +52,8 @@ object Demo {
         )
         val now = System.currentTimeMillis()
         store.monitoringEnabled = true
+        store.onboarded = true
+        store.accessUntil = now + 23L * 24 * 60 * 60 * 1000
         store.sessionCapturedAt = now - 14 * 60_000
         store.lastCheckAt = now - 2 * 60_000
         store.nextCheckAt = now + 5 * 60_000

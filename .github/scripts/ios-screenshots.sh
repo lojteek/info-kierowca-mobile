@@ -14,7 +14,8 @@ print(ids[-1])" "$DEVICE")
 echo "Simulator: $DEVICE $UDID"
 
 xcodebuild -project PrawkoRadar.xcodeproj -scheme PrawkoRadar -configuration Debug \
-  -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 5
+  -destination "id=$UDID" -derivedDataPath build -skipPackagePluginValidation -skipMacroValidation \
+  CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -n 60; tail -n 30 build.log; exit 1; }
 
 xcrun simctl boot "$UDID" || true
 xcrun simctl bootstatus "$UDID" -b
@@ -30,10 +31,13 @@ shot() {
   xcrun simctl io "$UDID" screenshot "$OUT/$name.png"
 }
 
-shot ios-dashboard
-shot ios-slots -screen slots
-shot ios-settings -screen settings
+shot ios-auth -screen auth
+shot ios-setup -screen setup
+shot ios-dashboard -screen monitoring
+shot ios-slots -screen terminy
+shot ios-account -screen konto
+shot ios-settings -screen ustawienia
 xcrun simctl ui "$UDID" appearance dark
 sleep 2
-shot ios-dashboard-dark
+shot ios-dashboard-dark -screen monitoring
 xcrun simctl ui "$UDID" appearance light

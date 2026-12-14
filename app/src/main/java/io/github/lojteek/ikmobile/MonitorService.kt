@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Telephony
+import io.github.lojteek.ikmobile.core.Access
 import io.github.lojteek.ikmobile.core.Api
 import io.github.lojteek.ikmobile.core.PzSms
 import java.util.concurrent.Executors
@@ -110,6 +111,21 @@ class MonitorService : Service() {
     }
 
     private fun cycle() {
+        // Paid access ended: check the store once more (maybe bought on another phone), then stop.
+        if (!Billing.hasAccess(this)) {
+            main.post {
+                Billing.refresh {
+                    if (Billing.hasAccess(this)) {
+                        checkNow()
+                    } else {
+                        store.log("Dostęp do radaru wygasł")
+                        Notifications.stopped(this, "Twój dostęp wygasł. Kup kolejne ${Access.DAYS} dni w zakładce Konto.")
+                        stop(this)
+                    }
+                }
+            }
+            return
+        }
         // With Profil Zaufany, log in again shortly before the ~1 h session ceiling.
         val expiry = Session.estimatedExpiry(store)
         if (expiry > 0 && System.currentTimeMillis() > expiry - Api.PROACTIVE_RELOGIN_LEAD_SECONDS * 1000) {

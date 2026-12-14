@@ -16,6 +16,21 @@ android {
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
+
+        // Accounts (Firebase) and payments (RevenueCat). Values come from environment
+        // variables (CI secrets) or ~/.gradle/gradle.properties, never from the repo.
+        // Empty values turn the feature off (handy for local test builds).
+        fun cfg(name: String): String =
+            (System.getenv(name) ?: project.findProperty(name) as String? ?: "").replace("\"", "")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${cfg("FIREBASE_API_KEY")}\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${cfg("FIREBASE_ANDROID_APP_ID")}\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${cfg("FIREBASE_PROJECT_ID")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${cfg("GOOGLE_WEB_CLIENT_ID")}\"")
+        buildConfigField("String", "REVENUECAT_KEY", "\"${cfg("REVENUECAT_ANDROID_KEY")}\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     // Release builds are signed with a key from CI secrets when present
@@ -62,4 +77,14 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+
+    // Accounts: e-mail, Google and Apple sign-in.
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
+    // Payments through Google Play Billing, verified by RevenueCat.
+    implementation("com.revenuecat.purchases:purchases:11.9.0")
 }

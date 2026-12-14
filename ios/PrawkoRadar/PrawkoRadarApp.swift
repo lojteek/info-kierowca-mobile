@@ -1,3 +1,4 @@
+import GoogleSignIn
 import IKCore
 import SwiftUI
 import UIKit
@@ -9,14 +10,22 @@ struct PrawkoRadarApp: App {
     @StateObject private var model = AppModel.shared
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        Account.configure()
+        Billing.configure(uid: Account.shared.user?.uid)
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(model)
+                .onOpenURL { url in _ = GIDSignIn.sharedInstance.handle(url) }
         }
         .onChange(of: phase) { newPhase in
             switch newPhase {
-            case .active: model.sceneBecameActive()
+            case .active:
+                model.sceneBecameActive()
+                Task { await Billing.shared.refresh() }
             case .background: model.sceneWentToBackground()
             default: break
             }

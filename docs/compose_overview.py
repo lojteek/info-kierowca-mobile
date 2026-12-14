@@ -15,7 +15,7 @@ def font(weight, size):
     return ImageFont.truetype(F + {"b": "Inter-Bold.otf", "sb": "Inter-SemiBold.otf", "m": "Inter-Medium.otf", "r": "Inter-Regular.otf", "xb": "InterDisplay-Bold.otf"}[weight], size)
 
 
-W = 3600
+W = 4000
 PHONE_W = 640
 BLUE = (31, 91, 216)
 INDIGO = (67, 56, 202)
@@ -165,18 +165,19 @@ if __name__ == "__main__":
     s = lambda n: os.path.join(SHOTS, n + ".png")
     overview(
         [
-            ("Ustaw", "Wybierz do 3 ośrodków WORD i datę egzaminu, na który już jesteś zapisany.", BLUE, s("android-settings")),
-            ("Monitoruj", "PrawkoRadar sam sprawdza info-kierowca.pl co kilka minut, także w tle.", BLUE, s("android-dashboard")),
+            ("Zaloguj się", "Konto PrawkoRadar: e-mail, Google albo Apple. Potem połącz info-kierowca.pl.", BLUE, s("android-auth")),
+            ("Ustaw", "Wybierz do 3 ośrodków WORD, egzamin i kategorię oraz godziny.", BLUE, s("android-setup")),
+            ("Monitoruj", "Radar sprawdza info-kierowca.pl bez przerwy, co 6 minut, także w tle.", BLUE, s("android-dashboard")),
             ("Powiadomienie", "Gdy pojawi się wcześniejszy termin, telefon od razu da Ci znać.", BLUE, s("android-notification")),
-            ("Zarezerwuj", "Wybierz termin z listy i zarezerwuj go jednym dotknięciem.", GREEN, s("android-slots")),
+            ("Zarezerwuj", "Najbliższy termin i ostatnio złapane — zarezerwuj jednym dotknięciem.", GREEN, s("android-slots")),
         ],
         "PrawkoRadar — jak to działa",
         "Szybciej znajdź wolny termin egzaminu na prawo jazdy",
         os.path.join(OUT, "jak-dziala.png"),
     )
     items = [(l, s(n)) for l, n in [
-        ("iPhone", "ios-dashboard"), ("iPhone — ustawienia", "ios-settings"), ("iPhone — ciemny", "ios-dashboard-dark"),
-        ("Android — ciemny", "android-dashboard-dark"),
+        ("iPhone — Monitoring", "ios-dashboard"), ("iPhone — Terminy", "ios-slots"), ("iPhone — Konto", "ios-account"),
+        ("iPhone — ciemny", "ios-dashboard-dark"), ("Android — ciemny", "android-dashboard-dark"),
     ] if os.path.exists(s(n))]
     if items:
         gallery(items, "iPhone i Android, jasny i ciemny motyw", os.path.join(OUT, "galeria.png"))

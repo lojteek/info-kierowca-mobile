@@ -194,4 +194,22 @@ class CoreTest {
         assertEquals("sms_timeout", e.reason)
         assertEquals(PzState.WAIT_FOR_SMS, e.state)
     }
+
+    @Test
+    fun accessStacksPurchasesAndCountsDays() {
+        val day = 24L * 60 * 60 * 1000
+        assertEquals(0L, Access.until(emptyList()))
+        assertEquals(30 * day, Access.until(listOf(0L)))
+        // A second purchase while still active extends from the current end.
+        assertEquals(60 * day, Access.until(listOf(10 * day, 0L)))
+        // A purchase after expiry starts from its own time.
+        assertEquals(130 * day, Access.until(listOf(0L, 100 * day)))
+        assertTrue(Access.isActive(30 * day, 29 * day))
+        assertTrue(!Access.isActive(30 * day, 30 * day))
+        assertEquals(1, Access.daysLeft(30 * day, 29 * day + 1))
+        assertEquals(30, Access.daysLeft(30 * day, 0))
+        assertEquals(0, Access.daysLeft(30 * day, 31 * day))
+        assertEquals("1 dzień", Access.daysLabel(1))
+        assertEquals("5 dni", Access.daysLabel(5))
+    }
 }

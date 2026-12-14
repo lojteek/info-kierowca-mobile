@@ -31,8 +31,9 @@ public enum Api {
     public static let rateLimitWindow: TimeInterval = 3600
     public static let rateLimitSafety: TimeInterval = 5
 
-    public static let defaultPollInterval = 420
-    public static let minPollInterval = 300
+    /// 6 minutes = exactly 10 searches per hour, the most the site allows.
+    public static let defaultPollInterval = 360
+    public static let minPollInterval = 360
     public static let maxPollInterval = 1800
 
     public static func isOwnHost(_ host: String?) -> Bool {

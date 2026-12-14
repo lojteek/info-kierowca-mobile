@@ -38,6 +38,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Notifications.createChannels(this)
+        Account.init(this)
+        Billing.init(this)
         // Initialise WebView's cookie store on the UI thread before any background use.
         CookieManager.getInstance().setAcceptCookie(true)
     }

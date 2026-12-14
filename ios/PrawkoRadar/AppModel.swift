@@ -42,6 +42,11 @@ struct PersistedState: Codable {
     var prefillCategory: Int?
     /// Earlier-than-booked slots seen recently, newest first (optional so older saved state still decodes).
     var caught: [CaughtSlot]?
+    /// Set after the first-run setup (nil in older saves: a working config counts as done).
+    var onboarded: Bool?
+    /// End of paid access, cached from the store.
+    var accessUntil: Date?
+    var tab: String?
 }
 
 enum Sheet: Identifiable {
@@ -76,7 +81,7 @@ final class AppModel: ObservableObject {
 
     @Published var state: PersistedState { didSet { save() } }
     @Published var sheet: Sheet?
-    @Published var showSettings = false
+    @Published var tab: String = "monitoring" { didSet { if !isDemo { state.tab = tab } } }
     @Published private(set) var checking = false
     @Published private(set) var hasSession = false
     @Published private(set) var notificationsAllowed = true
@@ -85,6 +90,11 @@ final class AppModel: ObservableObject {
 
     /// Screen to open at launch (`-screen settings|slots|login`), used for screenshots.
     let initialScreen = UserDefaults.standard.string(forKey: "screen")
+    /// "auth" or "setup" to show that screen regardless of state (screenshots, setup again).
+    @Published var screenOverride: String? = {
+        let s = UserDefaults.standard.string(forKey: "screen")
+        return s == "auth" || s == "setup" ? s : nil
+    }()
 
     private var timer: Timer?
     private var isActive = false
@@ -98,9 +108,9 @@ final class AppModel: ObservableObject {
         }
         if UserDefaults.standard.bool(forKey: "demo") || ProcessInfo.processInfo.arguments.contains("-demo") { enableDemo() }
         switch initialScreen {
-        case "settings": showSettings = true
+        case "terminy", "monitoring", "konto", "ustawienia": tab = initialScreen!
         case "login": sheet = .login(auto: false)
-        default: break
+        default: tab = state.tab ?? "monitoring"
         }
     }
 
@@ -116,6 +126,24 @@ final class AppModel: ObservableObject {
     }
 
     /// The earliest slot that beats the current booking.
+    var isOnboarded: Bool { state.onboarded ?? (state.config?.problems().isEmpty ?? false) }
+
+    /// Whether the radar may run. Without payments configured (test builds) it is free.
+    var hasAccess: Bool { isDemo || !Billing.configured || Access.isActive(state.accessUntil) }
+
+    /// Changes the search settings; a new setup forgets the last notified slot.
+    func editConfig(_ change: (inout MonitorConfig) -> Void) {
+        var c = state.config ?? Self.emptyConfig
+        change(&c)
+        state.config = c
+        state.lastNotifiedSignature = ""
+    }
+
+    static var emptyConfig: MonitorConfig {
+        MonitorConfig(organizationIds: [], category: 5, profileNumber: "", examTypes: [.practice],
+                      currentSlotDate: nil, searchStartDate: nil)
+    }
+
     var bestSlot: Slot? { state.hits.first { $0.isBetter(than: state.config?.currentSlotDate) } }
 
     func enableDemo() {
@@ -150,6 +178,8 @@ final class AppModel: ObservableObject {
                                  examTypes: [.practice], currentSlotDate: today.adding(days: 42),
                                  searchStartDate: nil, earliestHour: 7, latestHour: 18)
         s.monitoring = true
+        s.onboarded = true
+        s.accessUntil = Date().addingTimeInterval(23 * 86400)
         s.sessionCapturedAt = Date().addingTimeInterval(-14 * 60)
         s.lastCheckAt = Date().addingTimeInterval(-2 * 60)
         s.nextCheckAt = Date().addingTimeInterval(5 * 60)
@@ -211,6 +241,10 @@ final class AppModel: ObservableObject {
     }
 
     func startMonitoring() {
+        guard hasAccess else {
+            tab = "konto"
+            return
+        }
         state.monitoring = true
         state.authNotified = false
         state.nextCheckAt = nil
@@ -250,6 +284,7 @@ final class AppModel: ObservableObject {
         switch route {
         case "reservation": sheet = .reservation
         case "login": sheet = .login(auto: Keychain.hasCredentials)
+        case "konto": tab = "konto"
         default: break
         }
     }
@@ -272,7 +307,7 @@ final class AppModel: ObservableObject {
             log("Pobrano numer PKK z konta (kat. \(profile.categoryName))")
         }
         state.nextCheckAt = nil
-        Task { await checkNow() }
+        if state.monitoring { Task { await checkNow() } }
     }
 
     func logout() async {
@@ -336,6 +371,16 @@ final class AppModel: ObservableObject {
     }
 
     private func runCheck() async -> Outcome {
+        if !hasAccess {
+            await Billing.shared.refresh()
+            if !hasAccess {
+                if state.monitoring {
+                    stopMonitoring()
+                    Notifier.accessEnded()
+                }
+                return finish(.setupIncomplete, "brak aktywnego dostępu do radaru")
+            }
+        }
         guard let config = state.config, config.problems().isEmpty else {
             return finish(.setupIncomplete, state.config?.problems().joined(separator: "; ") ?? "")
         }

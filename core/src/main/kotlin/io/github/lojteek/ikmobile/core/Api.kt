@@ -40,8 +40,9 @@ object Api {
     const val RATE_LIMIT_WINDOW_SECONDS = 3600L
     const val RATE_LIMIT_SAFETY_SECONDS = 5L
 
-    const val DEFAULT_POLL_INTERVAL_SECONDS = 420
-    const val MIN_POLL_INTERVAL_SECONDS = 300
+    /** 6 minutes = exactly 10 searches per hour, the most the site allows. */
+    const val DEFAULT_POLL_INTERVAL_SECONDS = 360
+    const val MIN_POLL_INTERVAL_SECONDS = 360
     const val MAX_POLL_INTERVAL_SECONDS = 1800
 
     fun isOwnHost(host: String?): Boolean {

@@ -152,6 +152,23 @@ final class IKCoreTests: XCTestCase {
     }
 }
 
+final class AccessTests: XCTestCase {
+    func testAccessStacksPurchasesAndCountsDays() {
+        let day: TimeInterval = 86400
+        let d = { (n: Double) in Date(timeIntervalSince1970: n * day) }
+        XCTAssertNil(Access.until(purchases: []))
+        XCTAssertEqual(Access.until(purchases: [d(0)]), d(30))
+        XCTAssertEqual(Access.until(purchases: [d(10), d(0)]), d(60))
+        XCTAssertEqual(Access.until(purchases: [d(0), d(100)]), d(130))
+        XCTAssertTrue(Access.isActive(d(30), now: d(29)))
+        XCTAssertFalse(Access.isActive(d(30), now: d(30)))
+        XCTAssertEqual(Access.daysLeft(d(30), now: d(29).addingTimeInterval(1)), 1)
+        XCTAssertEqual(Access.daysLeft(d(30), now: d(0)), 30)
+        XCTAssertEqual(Access.daysLeft(d(30), now: d(31)), 0)
+        XCTAssertEqual(Access.daysLabel(1), "1 dzień")
+    }
+}
+
 /// A scripted site that walks through the Profil Zaufany flow.
 @MainActor
 final class FakeSite: AuthBrowser {

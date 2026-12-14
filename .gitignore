@@ -17,3 +17,9 @@ ios/IKCore/.swiftpm/
 xcuserdata/
 DerivedData/
 .kotlin/
+
+# Keys: Firebase config and RevenueCat / Google ids (see README)
+ios/Config/Secrets.xcconfig
+ios/PrawkoRadar/GoogleService-Info.plist
+app/google-services.json
+ios/PrawkoRadar/PrawkoRadar.entitlements
