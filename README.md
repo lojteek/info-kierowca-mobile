@@ -13,6 +13,8 @@ Wersja mobilna projektu [info-kierowca-notifier](https://github.com/FilipNowakow
 
 ![iPhone i Android](docs/galeria.png)
 
+![Ekrany na iPhonie](docs/iphone-ekrany.png)
+
 > PrawkoRadar nie jest aplikacją rządową ani WORD i nie jest z nimi powiązany. Korzysta z publicznie
 > dostępnego serwisu info-kierowca.pl na Twoim koncie.
 
