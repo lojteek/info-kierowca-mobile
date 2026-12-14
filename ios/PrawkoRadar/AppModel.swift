@@ -211,6 +211,7 @@ final class AppModel: ObservableObject {
         isActive = true
         if isDemo { return }
         Task {
+            await CookieJar.repairCookies()
             hasSession = await CookieJar.hasSession()
             notificationsAllowed = await Notifier.isAuthorized()
         }
@@ -384,12 +385,13 @@ final class AppModel: ObservableObject {
         guard let config = state.config, config.problems().isEmpty else {
             return finish(.setupIncomplete, state.config?.problems().joined(separator: "; ") ?? "")
         }
+        await CookieJar.repairCookies()
         guard await CookieJar.hasSession() else { return finish(.noSession) }
 
         // 1. Keep the session alive (renews the short-lived access token).
         let refresh = await HTTP.request(Api.refreshURL)
         switch refresh.status {
-        case nil: return finish(.networkError, "nie można połączyć się z info-kierowca.pl")
+        case nil: return finish(.networkError, "odświeżenie sesji: \(refresh.text.prefix(140))")
         case 200, 204: break
         // A 500 from refresh has been observed to mean an expired cookie too.
         case 401, 403, 404, 500: return finish(.authExpired, "odświeżenie sesji: HTTP \(refresh.status!)")
@@ -409,7 +411,7 @@ final class AppModel: ObservableObject {
         let request = Search.buildRequest(config: config, today: today, allCenterIds: Catalog.centers.map(\.id))
         let result = await HTTP.request(request.url, method: "POST", body: request.bodyData)
         switch result.status {
-        case nil: return finish(.networkError, "nie można połączyć się z info-kierowca.pl")
+        case nil: return finish(.networkError, "wyszukiwanie: \(result.text.prefix(140))")
         case 401, 403, 500: return finish(.authExpired, "wyszukiwanie: HTTP \(result.status!)")
         case 429:
             state.rateLimitUntil = SearchQuota.resumeAfter429(header: result.header, times: state.searchTimes, now: now)

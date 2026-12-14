@@ -18,9 +18,17 @@ enum CookieJar {
         let host = (url.host ?? "").lowercased()
         let path = url.path.isEmpty ? "/" : url.path
         let now = Date()
-        return await store.allCookies().filter {
+        let matching = await store.allCookies().filter {
             domainMatches($0, host: host) && path.hasPrefix($0.path) && ($0.expiresDate ?? .distantFuture) > now
         }
+        // One value per name, like the browser's most specific match: duplicate names
+        // (e.g. an old token next to a refreshed one) make the server reject the request.
+        var byName: [String: HTTPCookie] = [:]
+        for c in matching {
+            if let other = byName[c.name], other.path.count > c.path.count { continue }
+            byName[c.name] = c
+        }
+        return Array(byName.values)
     }
 
     static func sessionCookies() async -> [String: String] {
@@ -39,12 +47,38 @@ enum CookieJar {
         guard Api.isOwnHost(response.url?.host ?? url.host),
               let fields = response.allHeaderFields as? [String: String] else { return }
         let now = Date()
-        for cookie in HTTPCookie.cookies(withResponseHeaderFields: fields, for: url) {
-            if let expires = cookie.expiresDate, expires <= now {
-                await store.deleteCookie(cookie)
-            } else {
-                await store.setCookie(cookie)
+        // Resolve against the site root: a Set-Cookie without Path would otherwise be
+        // stored for the API path only (e.g. /bknd/auth/api/v1/jwt), and the other
+        // calls would keep sending the old, revoked token.
+        let root = URL(string: Api.base + "/")!
+        let existing = await store.allCookies().filter { domainMatches($0, host: "info-kierowca.pl") }
+        for parsed in HTTPCookie.cookies(withResponseHeaderFields: fields, for: root) {
+            // Replace every stored cookie of that name, whatever its path or domain spelling.
+            let same = existing.filter { $0.name == parsed.name }
+            for old in same { await store.deleteCookie(old) }
+            if let expires = parsed.expiresDate, expires <= now { continue }
+            var props = parsed.properties ?? [:]
+            if let browserCookie = same.first(where: { $0.path == "/" }) ?? same.first {
+                props[.domain] = browserCookie.domain
+                props[.path] = browserCookie.path
             }
+            if let cookie = HTTPCookie(properties: props) { await store.setCookie(cookie) }
+        }
+    }
+
+    /// Repairs sessions saved by older versions, which stored refreshed tokens for the
+    /// API path only: keeps one cookie per name (the one expiring last, i.e. the newest),
+    /// for the whole site.
+    static func repairCookies() async {
+        let all = await store.allCookies().filter { domainMatches($0, host: "info-kierowca.pl") }
+        for (_, group) in Dictionary(grouping: all, by: \.name) where group.contains(where: { $0.path.hasPrefix("/bknd") }) {
+            let newest = group.max { ($0.expiresDate ?? .distantPast, $0.path.count) < ($1.expiresDate ?? .distantPast, $1.path.count) }!
+            let root = group.first { $0.path == "/" } ?? newest
+            for c in group { await store.deleteCookie(c) }
+            var props = newest.properties ?? [:]
+            props[.path] = "/"
+            props[.domain] = root.domain
+            if let cookie = HTTPCookie(properties: props) { await store.setCookie(cookie) }
         }
     }
 
