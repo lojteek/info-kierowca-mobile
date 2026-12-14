@@ -61,6 +61,7 @@ class Store(context: Context) {
     var rateLimitNotified by long("rate_limit_notified", 0L) // epoch seconds of the block we already told them about
     var lastNotifiedSignature by string("last_notified_signature", "")
     var poolNotified by string("pool_notified", "") // CSV of pooled slot signatures already notified
+    var notifiedSlots by string("notified_slots", "") // CSV of own slot signatures already shown in a notification
     var authNotified by bool("auth_notified", false)
 
     var reloginFailures by int("relogin_failures", 0)
@@ -85,7 +86,7 @@ class Store(context: Context) {
             val updated = change(current ?: emptyConfig())
             if (updated == current) return
             val changes = prefs.edit().putString("config", encodeConfig(updated))
-                .remove("last_notified_signature").remove("pool_notified")
+                .remove("last_notified_signature").remove("pool_notified").remove("notified_slots")
                 .remove("rate_limit_notified").remove("last_success_at").remove("last_check_at")
             if (current == null || current.category != updated.category || current.profileNumber != updated.profileNumber) {
                 changes.putStringSet("previous_matches", emptySet())

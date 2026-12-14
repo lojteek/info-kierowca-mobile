@@ -147,6 +147,7 @@ class Checker(
         store.previousMatches = better.mapTo(mutableSetOf()) { it.signature }
         if (better.isEmpty()) {
             store.lastNotifiedSignature = ""
+            store.notifiedSlots = ""
             Notifications.cancelSlots(context)
             val info = if (slots.isEmpty()) "" else "${slots.size} pasujących, ale nie wcześniej niż obecny termin"
             return finish(Outcome.NO_SLOT, info)
@@ -157,11 +158,14 @@ class Checker(
             Stats.caught(detected, config.currentSlotDate)
         }
         val best = better.first()
-        // Notify only about slots new this cycle, and only about those new ones.
-        val fresh = detected.take(Api.SHOWN_SLOTS)
-        val newBest = fresh.firstOrNull()
-        if (newBest != null && Notifications.slotFound(context, newBest, fresh)) {
-            store.lastNotifiedSignature = newBest.signature
+        // Notify only about the nearest earlier slots we have not told the user about yet,
+        // so a brand-new slot alerts (also once notifications are finally allowed) but known
+        // ones never alert twice.
+        val delivered = store.notifiedSlots.split(',').filter { it.isNotBlank() }
+        val toAnnounce = better.take(Api.SHOWN_SLOTS).filter { it.signature !in delivered }
+        if (toAnnounce.isNotEmpty() && Notifications.slotFound(context, toAnnounce.first(), toAnnounce)) {
+            store.lastNotifiedSignature = toAnnounce.first().signature
+            store.notifiedSlots = (delivered + toAnnounce.map { it.signature }).takeLast(80).joinToString(",")
         }
         return finish(Outcome.SLOT_FOUND, best.describe())
     }

@@ -47,6 +47,8 @@ struct PersistedState: Codable {
     var rateLimitNotified: TimeInterval = 0
     /// Signatures of pooled (unverified) slots already notified (optional for older saves).
     var poolNotified: [String]?
+    /// Signatures of own earlier slots already shown in a notification (optional for older saves).
+    var notifiedSlots: [String]?
     var log: [String] = []
     /// Earlier-than-booked slots seen recently, newest first (optional so older saved state still decodes).
     var caught: [CaughtSlot]?
@@ -217,6 +219,7 @@ final class AppModel: ObservableObject {
         updated.config = c
         updated.lastNotifiedSignature = ""
         updated.poolNotified = []
+        updated.notifiedSlots = []
         updated.rateLimitNotified = 0
         updated.lastCheckAt = nil
         updated.lastSuccessAt = nil
@@ -697,21 +700,25 @@ final class AppModel: ObservableObject {
         state.previousMatches = previous
         guard let best = better.first else {
             state.lastNotifiedSignature = ""
+            state.notifiedSlots = []
             Notifier.cancel(Notifier.slotId, Notifier.poolId)
             return finish(.noSlot, slots.isEmpty ? "" : "\(slots.count) pasujących, ale nie wcześniej niż obecny termin")
         }
         state.caught = CaughtSlot.record(state.caught ?? [], found: detected, now: Date())
         Stats.caught(detected, current: config.currentSlotDate)
-        // Notify only about slots that are new this cycle, and only about those new ones.
-        let fresh = Array(detected.prefix(Api.shownSlots))
-        if authorized, let newBest = fresh.first {
-            let sent = await Notifier.slotFound(best: newBest, all: fresh, current: config.currentSlotDate)
+        // Notify only about the nearest earlier slots not told to the user yet, so a brand-new
+        // slot alerts (also once notifications are finally allowed) but known ones never alert twice.
+        let delivered = state.notifiedSlots ?? []
+        let toAnnounce = better.prefix(Api.shownSlots).filter { !delivered.contains($0.signature) }
+        if authorized, let newBest = toAnnounce.first {
+            let sent = await Notifier.slotFound(best: newBest, all: Array(toAnnounce), current: config.currentSlotDate)
             guard version == revision else {
                 Notifier.cancel(Notifier.slotId)
                 return nil
             }
             if sent {
                 state.lastNotifiedSignature = newBest.signature
+                state.notifiedSlots = Array((delivered + toAnnounce.map(\.signature)).suffix(80))
                 if state.monitoring, notificationsAllowed, let start = state.awaitingAlertSince {
                     state.awaitingAlertSince = nil
                     Stats.event("first_alert", slot: newBest, waitSeconds: Int(Date().timeIntervalSince(start)))
