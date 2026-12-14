@@ -1,6 +1,6 @@
-# Terminy WORD — powiadomienia o wcześniejszych terminach egzaminu (Android)
+# Terminy WORD — powiadomienia o wcześniejszych terminach egzaminu (Android i iOS)
 
-Aplikacja na telefon z Androidem, która w tle sprawdza na [info-kierowca.pl](https://info-kierowca.pl)
+Aplikacja na telefon (Android w `app/`, iPhone w `ios/` — [opis wersji iOS](#ios)), która w tle sprawdza na [info-kierowca.pl](https://info-kierowca.pl)
 wolne terminy egzaminu na prawo jazdy w wybranych ośrodkach WORD i powiadamia Cię, gdy pojawi się
 termin **wcześniejszy** niż ten, na który już jesteś zapisany.
 
@@ -113,6 +113,55 @@ i dodaj w repozytorium (**Settings → Secrets and variables → Actions**) sekr
 `SIGNING_KEY_PASSWORD`. Plik `release.jks` trzymaj u siebie — nie wrzucaj go do repozytorium.
 
 Wydanie z plikiem `.apk` w zakładce Releases powstaje po wypchnięciu tagu, np. `git tag v0.1.0 && git push --tags`.
+
+## iOS
+
+Wersja na iPhone'a (`ios/`, SwiftUI, iOS 16+) ma tę samą logikę wyszukiwania, limitów i logowania
+(`ios/IKCore`), ale iOS narzuca dwa ograniczenia:
+
+- **Brak dostępu do SMS-ów.** Logowanie Profilem Zaufanym samo przeklikuje login.gov.pl i wpisuje
+  login i hasło, a potem ustawia kursor w polu kodu — iOS podpowiada kod z SMS-a nad klawiaturą
+  („Z Wiadomości”), wystarczy go dotknąć i zatwierdzić. Nie da się więc logować w pełni bez Ciebie.
+- **Brak stałego działania w tle.** Gdy aplikacja jest otwarta, sprawdza co kilka minut. W tle
+  korzysta z `BGAppRefreshTask` — iOS sam decyduje, kiedy ją wybudzić (zwykle co kilkanaście minut
+  do kilku godzin, częściej, jeśli często z niej korzystasz). 5 minut przed końcem sesji (~1 h)
+  przychodzi przypomnienie, żeby zalogować się ponownie.
+
+### Budowanie i wysyłka do App Store
+
+Potrzebny Mac z Xcode 16+ i [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+
+```bash
+brew install xcodegen
+cd ios
+xcodegen generate        # tworzy TerminyWORD.xcodeproj z project.yml
+open TerminyWORD.xcodeproj
+```
+
+1. W Xcode: target **TerminyWORD → Signing & Capabilities** — wybierz swój zespół (Team). Jeśli
+   identyfikator `io.github.lojteek.ikmobile` jest zajęty, zmień `PRODUCT_BUNDLE_IDENTIFIER` w
+   `project.yml` (i `bundleIdPrefix`) i wygeneruj projekt ponownie.
+2. W App Store Connect utwórz aplikację z tym samym Bundle ID.
+3. **Product → Archive → Distribute App → App Store Connect**. Numer wersji i kompilacji zmieniasz
+   w `project.yml` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`).
+
+Gotowe w projekcie: ikona 1024×1024, `PrivacyInfo.xcprivacy` (UserDefaults, brak śledzenia i
+zbierania danych), `ITSAppUsesNonExemptEncryption = NO`, tryb tła „Background fetch”.
+
+Uwagi do weryfikacji w App Review:
+
+- Recenzent nie zaloguje się Profilem Zaufanym ani mObywatelem. W polu *App Review Information*
+  opisz, że aplikacja wymaga polskiej tożsamości elektronicznej, i dołącz nagranie ekranu z
+  działania (logowanie, ustawienia, powiadomienie o terminie). Bez tego zwykle kończy się
+  odrzuceniem z wytycznej 2.1.
+- Przygotuj stronę z polityką prywatności (wymagana w App Store Connect): dane logowania w pęku
+  kluczy na urządzeniu, sesja i numer PKK wysyłane wyłącznie do info-kierowca.pl, brak serwerów
+  aplikacji, brak analityki.
+- W sekcji *App Privacy* zaznacz „Data Not Collected” — aplikacja nic nie wysyła poza
+  info-kierowca.pl i login.gov.pl.
+
+CI (`.github/workflows/ios.yml`) przy każdej zmianie w `ios/` uruchamia testy `IKCore` i kompiluje
+aplikację na symulator (bez podpisu), a wygenerowany projekt Xcode udostępnia jako artefakt.
 
 ## Licencja
 
