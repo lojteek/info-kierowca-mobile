@@ -188,6 +188,11 @@ final class AccessTests: XCTestCase {
     }
 
     func testSharedPoolFiltersAndMerges() {
+        let config = MonitorConfig(
+            organizationIds: [26], category: 5, profileNumber: "12345678901234567890",
+            examTypes: [.theoretical], currentSlotDate: LocalDay(year: 2026, month: 9, day: 1),
+            searchStartDate: LocalDay(year: 2026, month: 8, day: 20)
+        )
         let now = Date(timeIntervalSince1970: 1_000_000_000)
         let today = LocalDay(year: 2026, month: 8, day: 1)
         let fresh: TimeInterval = 15 * 60
