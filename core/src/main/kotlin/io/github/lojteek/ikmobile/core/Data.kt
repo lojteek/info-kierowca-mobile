@@ -3,7 +3,7 @@ package io.github.lojteek.ikmobile.core
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class WordCenter(val id: Int, val name: String, val location: String)
+data class WordCenter(val id: Int, val name: String, val location: String, val lat: Double = 0.0, val lon: Double = 0.0)
 
 data class Category(val id: Int, val code: String, val label: String)
 
@@ -15,7 +15,7 @@ object StaticData {
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             if (!o.has("id")) return@mapNotNull null
-            WordCenter(o.getInt("id"), o.optString("name"), o.optString("location"))
+            WordCenter(o.getInt("id"), o.optString("name"), o.optString("location"), o.optDouble("lat", 0.0), o.optDouble("lon", 0.0))
         }
     }
 
@@ -128,4 +128,8 @@ object PzSms {
         val bare = BARE_CODE.findAll(body).map { it.groupValues[1] }.toList()
         return bare.singleOrNull()
     }
+}
+
+fun Slot.gain(current: java.time.LocalDate?): Int? = current?.let {
+    (it.toEpochDay() - dateTime.toLocalDate().toEpochDay()).toInt().takeIf { days -> days > 0 }
 }

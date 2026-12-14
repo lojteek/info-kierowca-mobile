@@ -2,6 +2,7 @@ import FirebaseFirestore
 import BackgroundTasks
 import Foundation
 import IKCore
+import WidgetKit
 import SwiftUI
 import UIKit
 
@@ -27,6 +28,7 @@ enum Outcome: String, Codable {
 /// Everything that survives a restart, kept as one JSON blob in UserDefaults.
 struct PersistedState: Codable {
     var config: MonitorConfig?
+    var awaitingAlertSince: Date?
     var monitoring = false
     var sessionCapturedAt: Date?
     var lastCheckAt: Date?
@@ -113,14 +115,30 @@ final class AppModel: ObservableObject {
         }
         if UserDefaults.standard.bool(forKey: "demo") || ProcessInfo.processInfo.arguments.contains("-demo") { enableDemo() }
         switch initialScreen {
-        case "terminy", "monitoring", "konto", "ustawienia": tab = initialScreen!
+        case "terminy", "monitoring", "konto": tab = initialScreen!
+        case "ustawienia": tab = "konto"
         case "login": sheet = .login(auto: false)
-        default: tab = state.tab ?? "monitoring"
+        default: tab = state.tab == "ustawienia" ? "konto" : state.tab ?? "monitoring"
         }
+    }
+
+    private func updateWidget() {
+        guard !isDemo, let prefs = UserDefaults(suiteName: "group.io.github.lojteek.prawkoradar") else { return }
+        let status: String
+        if !state.monitoring { status = "Radar wyłączony" }
+        else if state.outcome?.needsLogin == true { status = "Zaloguj ponownie" }
+        else if state.outcome == .slotFound, let gain = bestSlot?.gain(state.config?.currentSlotDate) {
+            status = "\(Access.daysLabel(gain)) wcześniej"
+        } else { status = state.outcome?.label ?? "Radar aktywny" }
+        guard prefs.string(forKey: "status") != status || (prefs.object(forKey: "checked") as? Date) != state.lastCheckAt else { return }
+        prefs.set(status, forKey: "status")
+        prefs.set(state.lastCheckAt, forKey: "checked")
+        WidgetCenter.shared.reloadTimelines(ofKind: "RadarWidget")
     }
 
     private func save() {
         guard !isDemo else { return }
+        updateWidget()
         if let data = try? JSONEncoder().encode(state) { UserDefaults.standard.set(data, forKey: Self.defaultsKey) }
     }
 
@@ -134,7 +152,9 @@ final class AppModel: ObservableObject {
     var isOnboarded: Bool { state.onboarded ?? (state.config?.problems().isEmpty ?? false) }
 
     /// Whether the radar may run. Without payments configured (test builds) it is free.
-    var hasAccess: Bool { isDemo || !Billing.configured || Access.isActive(state.accessUntil) }
+    var trialEnd: Date? { isDemo ? nil : Access.trialEnd(Account.shared.user?.metadata.creationDate) }
+    var accessEnd: Date? { [trialEnd, state.accessUntil].compactMap { $0 }.max() }
+    var hasAccess: Bool { isDemo || !Billing.configured || Access.isActive(accessEnd) }
 
     /// Changes the search settings; a new setup forgets the last notified slot.
     func editConfig(_ change: (inout MonitorConfig) -> Void) {
@@ -257,14 +277,15 @@ final class AppModel: ObservableObject {
             tab = "konto"
             return
         }
+        if !state.monitoring { state.awaitingAlertSince = Date() }
         state.monitoring = true
         state.authNotified = false
         state.nextCheckAt = nil
         log("Monitorowanie uruchomione")
+        if isDemo { return }
         Stats.profile(state.config, monitoring: true)
         Stats.event("monitoring_on")
         startPool()
-        if isDemo { return }
         Task {
             notificationsAllowed = await Notifier.requestAuthorization()
             await checkNow()
@@ -288,7 +309,7 @@ final class AppModel: ObservableObject {
         var notified = state.poolNotified ?? []
         let fresh = better.filter { !notified.contains($0.signature) && $0.signature != state.lastNotifiedSignature }
         guard let best = fresh.first else { return }
-        Notifier.poolSlot(best: best, all: better)
+        Notifier.poolSlot(best: best, all: better, current: state.config?.currentSlotDate)
         Stats.poolHit(fresh.count)
         notified += fresh.map(\.signature)
         state.poolNotified = Array(notified.suffix(80))
@@ -301,6 +322,7 @@ final class AppModel: ObservableObject {
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskId)
         Notifier.cancel(Notifier.sessionId)
         log("Monitorowanie zatrzymane")
+        if isDemo { return }
         Stats.event("monitoring_off")
         Stats.profile(state.config, monitoring: false)
         poolListener?.remove()
@@ -335,6 +357,8 @@ final class AppModel: ObservableObject {
         state.sessionCapturedAt = Date()
         state.authNotified = false
         hasSession = true
+        if state.outcome?.needsLogin == true { state.outcome = nil }
+        Stats.status("CONNECTED")
         log("Zalogowano")
         Notifier.cancel(Notifier.authId)
         if state.monitoring, let captured = state.sessionCapturedAt { Notifier.scheduleSessionReminder(capturedAt: captured) }
@@ -400,7 +424,9 @@ final class AppModel: ObservableObject {
         // In the foreground, go straight to the login (it fills in Profil Zaufany by itself).
         if isActive && UIApplication.shared.applicationState == .active {
             if sheet == nil { sheet = .login(auto: Keychain.hasCredentials) }
-        } else if state.monitoring && !state.authNotified {
+        }
+        if state.monitoring && notificationsAllowed && !state.authNotified {
+            Notifier.cancel(Notifier.sessionId)
             state.authNotified = true
             Notifier.sessionExpired()
         }
@@ -408,6 +434,7 @@ final class AppModel: ObservableObject {
 
     private func finish(_ outcome: Outcome, _ message: String = "") -> Outcome {
         state.lastCheckAt = Date()
+        if state.outcome != outcome { Stats.status(outcome.rawValue) }
         state.outcome = outcome
         state.message = message
         log(outcome.label + (message.isEmpty ? "" : ": \(message)"))
@@ -492,10 +519,14 @@ final class AppModel: ObservableObject {
         }
         let knownBefore = Set((state.caught ?? []).map(\.slot.signature))
         state.caught = CaughtSlot.record(state.caught ?? [], found: better, now: Date())
-        Stats.caught(better.filter { !knownBefore.contains($0.signature) })
+        Stats.caught(better.filter { !knownBefore.contains($0.signature) }, current: config.currentSlotDate)
         if best.signature != state.lastNotifiedSignature {
             state.lastNotifiedSignature = best.signature
-            Notifier.slotFound(best: best, all: better)
+            Notifier.slotFound(best: best, all: better, current: state.config?.currentSlotDate)
+            if state.monitoring, notificationsAllowed, let start = state.awaitingAlertSince {
+                state.awaitingAlertSince = nil
+                Stats.event("first_alert", slot: best, waitSeconds: Int(Date().timeIntervalSince(start)))
+            }
         }
         return finish(.slotFound, best.describe)
     }

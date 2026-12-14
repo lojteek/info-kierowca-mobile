@@ -64,7 +64,10 @@ class MonitorService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                if (!store.monitoringEnabled) store.log("Monitorowanie uruchomione")
+                if (!store.monitoringEnabled) {
+                    store.awaitingAlertSince = System.currentTimeMillis()
+                    store.log("Monitorowanie uruchomione")
+                }
                 store.monitoringEnabled = true
                 Stats.profile(store.config, true)
                 Stats.event("monitoring_on")
@@ -129,7 +132,7 @@ class MonitorService : Service() {
                         checkNow()
                     } else {
                         store.log("Dostęp do radaru wygasł")
-                        Notifications.stopped(this, "Twój dostęp wygasł. Kup kolejne ${Access.DAYS} dni w zakładce Konto.")
+                        Notifications.stopped(this, "Twój dostęp wygasł. Kup kolejne ${Access.DAYS} dni w zakładce Profil.")
                         stop(this)
                     }
                 }
@@ -149,8 +152,14 @@ class MonitorService : Service() {
     }
 
     private fun onSessionLost() {
-        val started = Relogin.maybeStart(this, "sesja wygasła") { ok -> if (ok) checkNow() }
-        if (!started && !Relogin.running && !store.authNotified) {
+        val started = Relogin.maybeStart(this, "sesja wygasła") { ok ->
+            if (ok) checkNow()
+            else if (store.monitoringEnabled && !store.authNotified && Notifications.canPost(this)) {
+                Notifications.auth(this, "Sesja info-kierowca.pl wygasła", "Nie udało się odnowić sesji. Dotknij, aby się zalogować.")
+                store.authNotified = true
+            }
+        }
+        if (!started && !Relogin.running && !store.authNotified && Notifications.canPost(this)) {
             store.authNotified = true
             val why = when {
                 !Credentials.has(this) -> "Zaloguj się w aplikacji (mObywatel lub Profil Zaufany)."

@@ -28,11 +28,11 @@ enum Stats {
             "email": Auth.auth().currentUser?.email ?? "",
             "platform": "ios",
             "appVersion": appVersion,
-            "createdAt": Date().timeIntervalSince1970 * 1000,
+            "createdAt": (Auth.auth().currentUser?.metadata.creationDate ?? Date()).timeIntervalSince1970 * 1000,
             "lastActiveAt": Date().timeIntervalSince1970 * 1000,
         ]
         db.collection(users).document(uid).setData(data, merge: true)
-        event("register")
+
     }
 
     static func profile(_ config: MonitorConfig?, monitoring: Bool) {
@@ -51,13 +51,13 @@ enum Stats {
         db.collection(users).document(uid).setData(data, merge: true)
     }
 
-    static func caught(_ slots: [Slot]) {
+    static func caught(_ slots: [Slot], current: LocalDay?) {
         guard let db, let uid, !slots.isEmpty else { return }
         db.collection(users).document(uid).setData([
             "caughtTotal": FieldValue.increment(Int64(slots.count)),
             "lastCaughtAt": Date().timeIntervalSince1970 * 1000,
         ], merge: true)
-        slots.forEach { event("caught", slot: $0) }
+        slots.forEach { event("caught", slot: $0, gain: $0.gain(current)) }
     }
 
     static func poolHit(_ count: Int) {
@@ -67,7 +67,13 @@ enum Stats {
         ], merge: true)
     }
 
-    static func event(_ type: String, slot: Slot? = nil) {
+    static func status(_ code: String) {
+        guard let db, let uid else { return }
+        db.collection(users).document(uid).setData(["checkStatus": code, "checkedAt": Date().timeIntervalSince1970 * 1000], merge: true)
+        if ["networkError", "unexpected"].contains(code) { event(code) }
+    }
+
+    static func event(_ type: String, slot: Slot? = nil, gain: Int? = nil, waitSeconds: Int? = nil) {
         guard let db, let uid else { return }
         var data: [String: Any] = [
             "uid": uid,
@@ -75,6 +81,8 @@ enum Stats {
             "ts": Date().timeIntervalSince1970 * 1000,
         ]
         if let slot {
+            if let waitSeconds { data["waitSeconds"] = waitSeconds }
+            if let gain { data["gain"] = gain }
             data["wordId"] = slot.wordId
             data["examType"] = slot.examType.rawValue
             data["slotDateTime"] = slot.dateTime.iso

@@ -252,3 +252,12 @@ public struct CaughtSlot: Codable, Hashable, Identifiable {
         return Array((fresh + history).prefix(limit))
     }
 }
+
+public extension Slot {
+    func gain(_ current: LocalDay?) -> Int? {
+        guard let current, current > dateTime.day else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = LocalDay.warsaw
+        return calendar.dateComponents([.day], from: dateTime.day.date(), to: current.date()).day
+    }
+}

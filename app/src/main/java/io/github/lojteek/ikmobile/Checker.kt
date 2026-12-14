@@ -30,6 +30,7 @@ class Checker(private val context: Context) {
 
     private fun finish(outcome: Outcome, message: String = ""): Outcome {
         store.lastCheckAt = System.currentTimeMillis()
+        if (store.outcome != outcome.name) Stats.status(outcome.name)
         store.outcome = outcome.name
         store.message = message
         store.log("${outcome.label}${if (message.isNotBlank()) ": $message" else ""}")
@@ -112,7 +113,7 @@ class Checker(private val context: Context) {
         }
         val knownBefore = store.caught.map { it.slot.signature }.toSet()
         store.caught = CaughtSlot.record(store.caught, better, System.currentTimeMillis())
-        Stats.caught(better.filter { it.signature !in knownBefore })
+        Stats.caught(better.filter { it.signature !in knownBefore }, config.currentSlotDate)
         val best = better.first()
         if (best.signature != store.lastNotifiedSignature) {
             store.lastNotifiedSignature = best.signature

@@ -8,10 +8,18 @@ struct AccountTab: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var account = Account.shared
     @State private var confirmDelete = false
+    @State private var showSettings = AppModel.shared.initialScreen == "ustawienia"
     @State private var error: String?
 
     var body: some View {
-        Page(eyebrow: "PrawkoRadar", title: "Konto") {
+        Page(title: "Profil") {
+            Button { showSettings = true } label: {
+                RowLabel("Ustawienia", icon: "gearshape", color: Theme.blue)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .trailing) { Image(systemName: "chevron.right") }
+                    .card()
+            }
+            .navigationDestination(isPresented: $showSettings) { SettingsTab() }
             profileCard
             AccessCard(compact: false)
             infoKierowcaCard
@@ -113,7 +121,7 @@ struct AccountTab: View {
     }
 }
 
-/// "20 zł / 30 dni": status, purchase and restore.
+/// "9,99 zł / 14 dni": status, purchase and restore.
 struct AccessCard: View {
     let compact: Bool
     @EnvironmentObject private var model: AppModel
@@ -141,7 +149,7 @@ struct AccessCard: View {
             }
             if !compact {
                 VStack(alignment: .leading, spacing: 8) {
-                    feature("dot.radiowaves.left.and.right", "Radar sprawdza terminy bez przerwy")
+                    feature("dot.radiowaves.left.and.right", "Pierwsze 7 dni od rejestracji gratis")
                     feature("bell.badge.fill", "Powiadomienie o każdym wcześniejszym terminie")
                     feature("mappin.and.ellipse", "Do \(Api.maxWatchedCenters) ośrodków WORD naraz")
                     feature("arrow.uturn.backward.circle", "Bez automatycznego odnawiania")
@@ -178,12 +186,13 @@ struct AccessCard: View {
 
     private var title: String {
         if !Billing.configured && !model.isDemo { return "Wersja testowa" }
+        if active && model.accessEnd == model.trialEnd && !model.isDemo { return "7 dni gratis" }
         return active ? "Radar aktywny" : "Radar wyłączony"
     }
 
     private var subtitle: String {
         if !Billing.configured && !model.isDemo { return "Płatności nie są skonfigurowane — radar działa bez opłat." }
-        if active, let until = model.state.accessUntil {
+        if active, let until = model.accessEnd {
             let f = DateFormatter()
             f.locale = Locale(identifier: "pl_PL")
             f.dateFormat = "d MMMM"
@@ -316,7 +325,8 @@ struct SettingsTab: View {
     private var interval: Int { (model.state.config?.effectivePollInterval ?? Api.defaultPollInterval) / 60 }
 
     var body: some View {
-        Page(eyebrow: "PrawkoRadar", title: "Ustawienia") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle(title: "Radar")
                 VStack(spacing: 0) {
@@ -387,6 +397,12 @@ struct SettingsTab: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)
         }
+        .padding(16)
+        }
+        .background(Theme.background)
+        .navigationTitle("Ustawienia")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .sheet(isPresented: $showHelp) { HelpSheet() }
     }
 
@@ -424,7 +440,7 @@ private struct HelpSheet: View {
 
     private let items: [(String, String, String)] = [
         ("person.badge.key.fill", "Połącz info-kierowca.pl",
-         "Logujesz się przez login.gov.pl. Sesja trwa ok. godziny — przypomnę o ponownym logowaniu albo zaloguję Cię sam (zakładka Konto)."),
+         "Logujesz się przez login.gov.pl. Sesja trwa ok. godziny — przypomnę o ponownym logowaniu albo zaloguję Cię sam (zakładka Profil)."),
         ("dot.radiowaves.left.and.right", "Radar szuka",
          "Co \(Api.defaultPollInterval / 60) minut sprawdzam wszystkie Twoje ośrodki naraz. Częściej nie można: info-kierowca.pl pozwala na ok. 10 wyszukiwań na godzinę i blokuje nadmiarowe."),
         ("bell.badge.fill", "Powiadomienie",

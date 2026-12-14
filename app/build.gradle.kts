@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "io.github.lojteek.ikmobile"
     compileSdk = 36
+    sourceSets["main"].assets.srcDir("../docs/map")
 
     defaultConfig {
         // The Play package name can never change after the first upload.

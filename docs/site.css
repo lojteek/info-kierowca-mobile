@@ -1025,3 +1025,102 @@ footer a {
     transition: none;
   }
 }
+.map {
+  width: 100%;
+  height: 420px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+}
+.geo,
+#near,
+.collect {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.geo {
+  margin: 22px 0;
+}
+#locate,
+#near a {
+  padding: 10px 15px;
+  border-radius: 12px;
+  background: #edf3ff;
+  color: #184aca;
+  font-weight: 750;
+}
+#near a {
+  font-size: 14px;
+}
+.collect,
+.heat {
+  grid-column: 1/-1;
+}
+.collect {
+  border-radius: 22px;
+  background: #eff5ff;
+  padding: 28px;
+  gap: 20px;
+}
+.collect h3 {
+  margin: 0 0 6px;
+}
+.collect img {
+  width: 42px;
+}
+.matrix {
+  display: grid;
+  grid-template-columns: 42px repeat(24, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 18px;
+  font-size: 12px;
+}
+.matrix button {
+  padding: 0;
+  height: 26px;
+  border-radius: 4px;
+}
+.matrix button:hover,
+.matrix button:focus {
+  outline: 2px solid #1b43bd;
+}
+[data-center] h1 {
+  font-size: clamp(34px, 4vw, 48px);
+}
+[data-center] .two {
+  grid-template-columns: 1fr 1fr;
+  gap: 4%;
+}
+[data-center] #charts article:nth-child(5) {
+  grid-column: span 2;
+}
+#charts strong {
+  overflow-wrap: anywhere;
+  font-size: clamp(24px, 2.4vw, 34px);
+}
+@media (max-width: 960px) {
+  [data-center] .two {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  [data-center] #charts article:nth-child(5) {
+    grid-column: span 1;
+  }
+}
+@media (max-width: 600px) {
+  .matrix {
+    gap: 1px;
+    grid-template-columns: 32px repeat(24, minmax(0, 1fr));
+    font-size: 10px;
+  }
+  .map {
+    height: 320px;
+  }
+  .collect {
+    padding: 20px;
+  }
+  .collect h3 {
+    font-size: 19px;
+  }
+}

@@ -1,5 +1,7 @@
 package io.github.lojteek.ikmobile
 
+import io.github.lojteek.ikmobile.core.gain
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -62,6 +64,13 @@ class MainActivity : Activity() {
         }
     }
 
+    private val nearby by lazy { Nearby(this) }
+
+    override fun onDestroy() {
+        nearby.cancel()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent.getBooleanExtra(EXTRA_DEMO, false) && MonitorService.instance == null) Demo.enable(this)
@@ -86,6 +95,7 @@ class MainActivity : Activity() {
         Ui.styleWindow(this)
         tab = if (screen != null && screen in TABS) screen else store.tab.takeIf { it in TABS } ?: TAB_MONITORING
 
+        if (tab == TAB_SETTINGS) tab = TAB_ACCOUNT
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(28))
@@ -109,6 +119,7 @@ class MainActivity : Activity() {
         if (!Demo.active && Build.VERSION.SDK_INT >= 33 && !Notifications.canPost(this)) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
         }
+        if (screen == TAB_SETTINGS) openSub(TAB_SETTINGS)
         if (screen == "notification") Demo.postSampleNotification(this)
         if (!Demo.active && Billing.configured) Billing.price { p -> price = p; render() }
     }
@@ -143,6 +154,7 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == Nearby.REQUEST) return nearby.resume()
         render()
     }
 
@@ -173,8 +185,8 @@ class MainActivity : Activity() {
         when {
             subPage == SUB_WHERE_WHEN -> renderWhereWhenScreen()
             tab == TAB_SLOTS -> renderSlotsTab()
+            subPage == TAB_SETTINGS -> renderSettingsTab()
             tab == TAB_ACCOUNT -> renderAccountTab()
-            tab == TAB_SETTINGS -> renderSettingsTab()
             else -> renderMonitoringTab()
         }
         renderNav()
@@ -214,8 +226,7 @@ class MainActivity : Activity() {
         }
         item(TAB_MONITORING, R.drawable.ic_search, "Radar")
         item(TAB_SLOTS, R.drawable.ic_event, "Terminy", badge = found && tab != TAB_SLOTS)
-        item(TAB_ACCOUNT, R.drawable.ic_account, "Konto", badge = false)
-        item(TAB_SETTINGS, R.drawable.ic_settings, "Ustawienia")
+        item(TAB_ACCOUNT, R.drawable.ic_account, "Profil")
     }
 
     private fun pageTitle(title: String, subtitle: String? = null, eyebrow: String? = "PrawkoRadar") {
@@ -296,6 +307,9 @@ class MainActivity : Activity() {
         card.addFull(header)
         card.addFull(Ui.text(this, bigDate(best), 32f, bold = true, color = white), 8)
         card.addFull(Ui.text(this, "${shortWordName(best.wordName)} · ${best.examType.label}", 15f, color = white), 4)
+        best.gain(store.config?.currentSlotDate)?.let {
+            card.addFull(Ui.text(this, "Możesz zdawać ${Access.daysLabel(it)} wcześniej", 15f, bold = true, color = white), 8)
+        }
         card.addFull(Ui.text(this, "Zobacz szczegóły  →", 14f, bold = true, color = white), 16)
         Ui.clickable(card, dp(22).toFloat()) { select(TAB_SLOTS) }
         content.addFull(card, 4)
@@ -425,7 +439,7 @@ class MainActivity : Activity() {
         val until = Billing.until(this)
         content.addFull(
             Ui.card(this, 4).apply {
-                addFull(actionRow(R.drawable.ic_premium, Palette.BLUE, "Dostęp do radaru",
+                addFull(actionRow(R.drawable.ic_premium, Palette.BLUE, if (!Demo.active && until == Billing.trialEnd()) "7 dni gratis" else "Dostęp do radaru",
                     if (until > 0) "aktywny do ${java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(until))}" else "aktywny",
                     null) { select(TAB_ACCOUNT) })
             },
@@ -567,7 +581,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), 0)
-            addFull(ConfigUi.centerPicker(this@MainActivity, selected) {})
+            addFull(ConfigUi.centerPicker(this@MainActivity, nearby, selected) {})
         }
         AlertDialog.Builder(this)
             .setTitle("Ośrodki WORD (do ${Api.MAX_WATCHED_CENTERS})")
@@ -705,7 +719,7 @@ class MainActivity : Activity() {
         )
         store.config?.currentSlotDate?.let { current ->
             val gain = Ui.daysFromToday(current) - Ui.daysFromToday(d.toLocalDate())
-            if (gain > 0) card.addFull(Ui.text(this, "↗  $gain dni wcześniej niż Twój termin (${Ui.date(current)})", 14f, bold = true, color = Palette.GREEN), 12)
+            if (gain > 0) card.addFull(Ui.text(this, "↗  ${Access.daysLabel(gain.toInt())} wcześniej niż Twój termin (${Ui.date(current)})", 14f, bold = true, color = Palette.GREEN), 12)
         }
         card.addFull(
             Ui.pillButton(this, "Zarezerwuj na info-kierowca.pl", R.drawable.ic_event, Ui.gradient(intArrayOf(Palette.GREEN, Palette.TEAL), dp(18).toFloat()), 0xFFFFFFFF.toInt()) {
@@ -766,7 +780,7 @@ class MainActivity : Activity() {
         content.addFull(Ui.sectionTitle(this, "Historia radaru", null), 8)
         if (caught.isEmpty()) {
             content.addFull(
-                Ui.text(this, "Tu zobaczysz każdy wcześniejszy termin, który radar złapał — także te, które ktoś już zajął.", 13.5f, color = pal.secondary)
+                Ui.text(this, "Zbieramy statystyki. Potrwa to kilka dni. Tutaj zobaczysz ostatnie wykrycia.", 13.5f, color = pal.secondary)
                     .apply { setPadding(dp(4), 0, dp(4), 0) },
             )
             return
@@ -786,7 +800,14 @@ class MainActivity : Activity() {
             content.addFull(card)
             return
         }
-        card.addFull(Ui.divider(this, 58))
+        val zone = java.time.ZoneId.of("Europe/Warsaw")
+        val times = caught.map { java.time.Instant.ofEpochMilli(it.foundAtMillis).atZone(zone) }
+        val hour = times.groupingBy { it.hour }.eachCount().maxByOrNull { it.value }?.key
+        val today = times.count { it.toLocalDate() == LocalDate.now(zone) }
+        val summary = "Dzisiaj: $today · Najczęściej o %02d:00–%02d:00".format(hour, (hour ?: 0) + 1)
+        card.addFull(Ui.text(this, summary, 14f, bold = true, color = Palette.BLUE), 6)
+        card.addFull(Ui.text(this, "Wykrycia w historii telefonu: ${caught.size}", 13f, color = pal.secondary), 4)
+        card.addFull(Ui.divider(this, 58), 12)
         caught.forEachIndexed { i, c ->
             val free = c.slot.signature in available
             card.addFull(
@@ -830,7 +851,10 @@ class MainActivity : Activity() {
     // region Konto
 
     private fun renderAccountTab() {
-        pageTitle("Konto")
+        pageTitle("Profil", eyebrow = null)
+        content.addFull(Ui.card(this, 4).apply {
+            addFull(actionRow(R.drawable.ic_settings, Palette.BLUE, "Ustawienia", null, null) { openSub(TAB_SETTINGS) })
+        })
         renderProfile()
         renderAccessCard(compact = false)
         renderInfoKierowca()
@@ -915,7 +939,7 @@ class MainActivity : Activity() {
             .show()
     }
 
-    /** 20 zł for 30 days: status, buy, restore. */
+    /** 9,99 zł for 14 days: status, buy, restore. */
     private fun renderAccessCard(compact: Boolean) {
         if (compact) content.addFull(View(this), 14)
         else content.addFull(Ui.sectionTitle(this, "Dostęp do radaru"), 8)
@@ -944,7 +968,7 @@ class MainActivity : Activity() {
                 "Radar w tle bez przerwy, co 6 minut",
                 "Do 3 ośrodków WORD naraz",
                 "Powiadomienie od razu, gdy złapię termin",
-                "Bez subskrypcji — płacisz raz za 30 dni",
+                "Pierwsze 7 dni od rejestracji gratis, potem 14 dni bez odnawiania",
             ).forEach { line ->
                 val r = Ui.row(this).apply { setPadding(dp(2), dp(10), 0, 0) }
                 r.addView(Ui.icon(this, R.drawable.ic_check, Palette.GREEN, 18))
@@ -1112,7 +1136,7 @@ class MainActivity : Activity() {
     // region Ustawienia
 
     private fun renderSettingsTab() {
-        pageTitle("Ustawienia")
+        content.addFull(Ui.topBar(this, "Ustawienia", back = true, onBack = { closeSub() }))
         val config = store.config ?: Store.emptyConfig()
 
         content.addFull(Ui.sectionTitle(this, "Radar"), 0)
@@ -1273,6 +1297,11 @@ class MainActivity : Activity() {
             return
         }
         Toast.makeText(this, "Sprawdzam jednorazowo…", Toast.LENGTH_SHORT).show()
+        if (!Billing.hasAccess(this)) {
+            Toast.makeText(this, "Przedłuż dostęp do radaru w profilu.", Toast.LENGTH_SHORT).show()
+            select(TAB_ACCOUNT)
+            return
+        }
         thread { Checker(applicationContext).run() }
     }
 

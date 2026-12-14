@@ -13,6 +13,9 @@ final class IKCoreTests: XCTestCase {
                      dateTime: SlotDateTime(day: LocalDay(year: 2027, month: 1, day: 5), hour: 10, minute: 20), places: 1, examId: nil)
         let b = Slot(wordId: 26, wordName: a.wordName, examType: .practice,
                      dateTime: SlotDateTime(day: LocalDay(year: 2027, month: 1, day: 6), hour: 10, minute: 20), places: 2, examId: nil)
+        XCTAssertEqual(a.gain(b.dateTime.day), 1)
+        XCTAssertNil(a.gain(nil))
+        XCTAssertNil(a.gain(a.dateTime.day))
         var history = CaughtSlot.record([], found: [a], now: Date(timeIntervalSince1970: 1))
         history = CaughtSlot.record(history, found: [a, b], now: Date(timeIntervalSince1970: 2))
         XCTAssertEqual(history.map(\.slot.signature), [b.signature, a.signature])
@@ -176,9 +179,12 @@ final class AccessTests: XCTestCase {
         let day: TimeInterval = 86400
         let d = { (n: Double) in Date(timeIntervalSince1970: n * day) }
         XCTAssertNil(Access.until(purchases: []))
-        XCTAssertEqual(Access.until(purchases: [d(0)]), d(30))
-        XCTAssertEqual(Access.until(purchases: [d(10), d(0)]), d(60))
-        XCTAssertEqual(Access.until(purchases: [d(0), d(100)]), d(130))
+        XCTAssertEqual(Access.until(purchases: [d(0)]), d(14))
+        XCTAssertEqual(Access.until(purchases: [d(10), d(0)]), d(28))
+        XCTAssertEqual(Access.until(purchases: [d(0), d(100)]), d(114))
+        XCTAssertEqual(Access.entitlement(created: d(1), purchases: []), d(8))
+        XCTAssertEqual(Access.entitlement(created: d(1), purchases: [(Access.productId, d(2))]), d(22))
+        XCTAssertEqual(Access.entitlement(created: d(1), purchases: [(Access.productId, d(22)), (Access.legacyId, d(20)), ("other", d(99))]), d(64))
         XCTAssertTrue(Access.isActive(d(30), now: d(29)))
         XCTAssertFalse(Access.isActive(d(30), now: d(30)))
         XCTAssertEqual(Access.daysLeft(d(30), now: d(29).addingTimeInterval(1)), 1)

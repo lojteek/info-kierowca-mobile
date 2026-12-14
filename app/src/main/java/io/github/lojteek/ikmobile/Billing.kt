@@ -18,7 +18,7 @@ import com.revenuecat.purchases.restorePurchasesWith
 import io.github.lojteek.ikmobile.core.Access
 
 /**
- * Paid access: "20 zł za 30 dni", a one-time Google Play product (consumable,
+ * Paid access: "9,99 zł za 14 dni", a one-time Google Play product (consumable,
  * so it can be bought again), verified by RevenueCat. Purchases follow the
  * PrawkoRadar account (RevenueCat app user id = Firebase uid), so they also
  * show up on the iPhone.
@@ -41,7 +41,8 @@ object Billing {
     }
 
     /** End of paid access (epoch millis), from the last known purchases. */
-    fun until(context: Context): Long = Store(context).accessUntil
+    fun trialEnd() = Access.trialEnd(Account.user?.metadata?.creationTimestamp)
+    fun until(context: Context): Long = maxOf(Store(context).accessUntil, if (Demo.active) 0L else trialEnd())
 
     /** Whether monitoring may run. Without payments configured (test builds) it is free. */
     fun hasAccess(context: Context): Boolean =
@@ -50,10 +51,10 @@ object Billing {
     private fun save(info: CustomerInfo) {
         val context = appContext ?: return
         if (Demo.active) return
-        val times = info.nonSubscriptionTransactions
-            .filter { it.productIdentifier == Access.PRODUCT_ID }
-            .map { it.purchaseDate.time }
-        Store(context).accessUntil = Access.until(times)
+        val created = Account.user?.metadata?.creationTimestamp
+        Store(context).accessUntil = Access.entitlement(created, info.nonSubscriptionTransactions.map {
+            it.productIdentifier to it.purchaseDate.time
+        })
     }
 
     /** Fetches the latest purchases (e.g. when the app opens). */
@@ -75,7 +76,7 @@ object Billing {
         Purchases.sharedInstance.logOutWith({ }) { }
     }
 
-    /** The store price, e.g. "20,00 zł", or null while unknown. */
+    /** The store price, e.g. "9,99 zł", or null while unknown. */
     fun price(done: (String?) -> Unit) {
         cachedPackage?.let { return done(it.product.price.formatted) }
         loadPackage { pkg, _ -> done(pkg?.product?.price?.formatted) }
@@ -85,7 +86,7 @@ object Billing {
         if (!configured || !Purchases.isConfigured) return done(null, NOT_CONFIGURED)
         Purchases.sharedInstance.getOfferingsWith({ done(null, message(it)) }) { offerings ->
             val packages = offerings.current?.availablePackages.orEmpty()
-            val pkg = packages.firstOrNull { it.product.id.substringBefore(':') == Access.PRODUCT_ID } ?: packages.firstOrNull()
+            val pkg = packages.firstOrNull { it.product.id.substringBefore(':') == Access.PRODUCT_ID }
             cachedPackage = pkg
             done(pkg, if (pkg == null) "Produkt nie jest jeszcze dostępny w sklepie." else null)
         }

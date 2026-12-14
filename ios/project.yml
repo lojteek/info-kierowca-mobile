@@ -31,6 +31,8 @@ targets:
     sources:
       - path: PrawkoRadar
     dependencies:
+      - target: RadarWidget
+        embed: true
       - package: IKCore
       - package: Firebase
         product: FirebaseAuth
@@ -46,6 +48,8 @@ targets:
     entitlements:
       path: PrawkoRadar/PrawkoRadar.entitlements
       properties:
+        com.apple.security.application-groups:
+          - group.io.github.lojteek.prawkoradar
         com.apple.developer.applesignin:
           - Default
     settings:
@@ -66,6 +70,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
+        NSLocationWhenInUseUsageDescription: Przybliżona lokalizacja pozwala wybrać trzy najbliższe ośrodki WORD.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -82,6 +87,30 @@ targets:
         RevenueCatKey: $(REVENUECAT_IOS_KEY)
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+
+  RadarWidget:
+    type: app-extension
+    platform: iOS
+    sources: [RadarWidget]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.lojteek.prawkoradar.widget
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+    entitlements:
+      path: RadarWidget/RadarWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.io.github.lojteek.prawkoradar
+    info:
+      path: RadarWidget/Info.plist
+      properties:
+        CFBundleDisplayName: PrawkoRadar
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
 schemes:
   PrawkoRadar:

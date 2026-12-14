@@ -1,5 +1,7 @@
 package io.github.lojteek.ikmobile
 
+import io.github.lojteek.ikmobile.core.gain
+
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -55,8 +57,9 @@ object Notifications {
     }
 
     fun canPost(context: Context) =
-        Build.VERSION.SDK_INT < 33 ||
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        context.getSystemService(NotificationManager::class.java).areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 ||
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
     private fun activity(context: Context, requestCode: Int, intent: Intent) =
         PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -89,11 +92,14 @@ object Notifications {
     fun slotFound(context: Context, best: Slot, all: List<Slot>) {
         if (!canPost(context)) return
         val open = activity(context, 103, WebActivity.browse(context, Api.RESERVATION_URL))
+        val advance = best.gain(Store(context).config?.currentSlotDate)?.let {
+            if (it == 1) "1 dzień wcześniej" else "$it dni wcześniej"
+        }
         val lines = all.take(6).joinToString("\n") { it.describe() } + if (all.size > 6) "\n… i ${all.size - 6} więcej" else ""
         val n = Notification.Builder(context, CHANNEL_SLOTS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Wcześniejszy termin: ${best.describe()}")
-            .setContentText("Dotknij, aby otworzyć rezerwację na info-kierowca.pl")
+            .setContentTitle(advance ?: "Wolny termin")
+            .setContentText(best.describe())
             .setStyle(Notification.BigTextStyle().bigText(lines + "\n\nDotknij, aby otworzyć rezerwację."))
             .setCategory(Notification.CATEGORY_ALARM)
             .setAutoCancel(true)
@@ -101,6 +107,12 @@ object Notifications {
             .addAction(Notification.Action.Builder(null, "Pokaż w aplikacji", openApp(context)).build())
             .build()
         context.getSystemService(NotificationManager::class.java).notify(ID_SLOT, n)
+        val store = Store(context)
+        val start = store.awaitingAlertSince
+        if (!Demo.active && store.monitoringEnabled && start > 0) {
+            store.awaitingAlertSince = 0L
+            Stats.event("first_alert", best, waitSeconds = (System.currentTimeMillis() - start) / 1000)
+        }
     }
 
     /**
@@ -110,11 +122,14 @@ object Notifications {
     fun poolSlot(context: Context, best: Slot, all: List<Slot>) {
         if (!canPost(context)) return
         val open = activity(context, 106, WebActivity.browse(context, Api.RESERVATION_URL))
+        val advance = best.gain(Store(context).config?.currentSlotDate)?.let {
+            if (it == 1) "1 dzień wcześniej" else "$it dni wcześniej"
+        }
         val lines = all.take(6).joinToString("\n") { it.describe() } + if (all.size > 6) "\n… i ${all.size - 6} więcej" else ""
         val n = Notification.Builder(context, CHANNEL_SLOTS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Z puli: ${best.describe()}")
-            .setContentText("Zgłoszone przez innego użytkownika — niezweryfikowane. Dotknij, aby sprawdzić.")
+            .setContentTitle("Z puli: ${advance ?: "wolny termin"}")
+            .setContentText("${best.describe()} · niezweryfikowane")
             .setStyle(Notification.BigTextStyle().bigText(lines + "\n\nTermin z puli (niezweryfikowany). Dotknij, aby otworzyć rezerwację i potwierdzić."))
             .setCategory(Notification.CATEGORY_ALARM)
             .setAutoCancel(true)

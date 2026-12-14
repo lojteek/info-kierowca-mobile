@@ -34,6 +34,7 @@ class Store(context: Context) {
         get() = prefs.getString("config", null)?.let(::decodeConfig)
         set(value) = prefs.edit().putString("config", value?.let(::encodeConfig)).apply()
 
+    var awaitingAlertSince by long("awaiting_alert_since", 0L)
     var monitoringEnabled by bool("monitoring_enabled", false)
     var autoRelogin by bool("auto_relogin", true)
 
@@ -98,6 +99,8 @@ class Store(context: Context) {
 
     fun onSuccessfulLogin() {
         sessionCapturedAt = System.currentTimeMillis()
+        if (!Demo.active) Stats.status("CONNECTED")
+        if (outcome == "NO_SESSION" || outcome == "AUTH_EXPIRED") outcome = ""
         reloginFailures = 0
         reloginNextAttemptAt = 0
         reloginPaused = false

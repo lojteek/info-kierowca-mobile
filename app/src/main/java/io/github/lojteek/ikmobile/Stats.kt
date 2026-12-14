@@ -1,5 +1,7 @@
 package io.github.lojteek.ikmobile
 
+import io.github.lojteek.ikmobile.core.gain
+
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -37,11 +39,11 @@ object Stats {
             "email" to (Account.user?.email ?: ""),
             "platform" to "android",
             "appVersion" to BuildConfig.VERSION_NAME,
-            "createdAt" to System.currentTimeMillis(),
+            "createdAt" to Account.user?.metadata?.creationTimestamp,
             "lastActiveAt" to System.currentTimeMillis(),
         )
         runCatching { db.collection(USERS).document(uid).set(data, SetOptions.merge()) }
-        event("register")
+
     }
 
     /** Updates the profile with the current settings and monitoring state. */
@@ -62,7 +64,7 @@ object Stats {
     }
 
     /** Own, verified earlier slots: bump the counter and log each one with its time. */
-    fun caught(slots: List<Slot>) {
+    fun caught(slots: List<Slot>, current: java.time.LocalDate?) {
         val db = db() ?: return
         val uid = uid() ?: return
         if (slots.isEmpty()) return
@@ -72,7 +74,7 @@ object Stats {
                 SetOptions.merge(),
             )
         }
-        slots.forEach { event("caught", it) }
+        slots.forEach { event("caught", it, it.gain(current)) }
     }
 
     /** Slots surfaced from the shared pool (unverified): counted separately. */
@@ -88,7 +90,14 @@ object Stats {
         }
     }
 
-    fun event(type: String, slot: Slot? = null) {
+    fun status(code: String) {
+        val user = uid() ?: return
+        val data = mapOf("checkStatus" to code, "checkedAt" to System.currentTimeMillis())
+        db()?.collection(USERS)?.document(user)?.set(data, SetOptions.merge())
+        if (code in listOf("NETWORK_ERROR", "UNEXPECTED")) event(code)
+    }
+
+    fun event(type: String, slot: Slot? = null, gain: Int? = null, waitSeconds: Long? = null) {
         val db = db() ?: return
         val uid = uid() ?: return
         val data = hashMapOf<String, Any?>(
@@ -97,6 +106,8 @@ object Stats {
             "ts" to System.currentTimeMillis(),
         )
         if (slot != null) {
+            if (waitSeconds != null) data["waitSeconds"] = waitSeconds
+            if (gain != null) data["gain"] = gain
             data["wordId"] = slot.wordId
             data["examType"] = slot.examType.apiName
             data["slotDateTime"] = slot.dateTime.toString()

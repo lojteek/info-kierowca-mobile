@@ -26,6 +26,18 @@ class OnboardingActivity : Activity() {
     private var profileFetched = false
     private val centers = mutableListOf<Int>()
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == Nearby.REQUEST) nearby.resume()
+        else super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    private val nearby by lazy { Nearby(this) }
+
+    override fun onDestroy() {
+        nearby.cancel()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
@@ -157,7 +169,7 @@ class OnboardingActivity : Activity() {
         listOf(
             R.drawable.ic_lock to "Nie znamy Twojego hasła — logujesz się na stronie rządowej.",
             R.drawable.ic_search to "Szukam tylko terminów; nic nie rezerwuję bez Ciebie.",
-            R.drawable.ic_key to "Później możesz włączyć automatyczne logowanie (zakładka Konto).",
+            R.drawable.ic_key to "Później możesz włączyć automatyczne logowanie (zakładka Profil).",
         ).forEach { (icon, line) ->
             val r = Ui.row(this).apply { gravity = Gravity.TOP; setPadding(0, dp(14), 0, 0) }
             r.addView(Ui.icon(this, icon, Palette.BLUE, 20))
@@ -183,7 +195,7 @@ class OnboardingActivity : Activity() {
             count.setTextColor(if (centers.isEmpty()) pal.secondary else Palette.BLUE)
         }
         updateCount()
-        content.addFull(ConfigUi.centerPicker(this, centers) {
+        content.addFull(ConfigUi.centerPicker(this, nearby, centers) {
             updateCount()
             store.editConfig { it.copy(organizationIds = centers.toList()) }
             renderCentersButton()

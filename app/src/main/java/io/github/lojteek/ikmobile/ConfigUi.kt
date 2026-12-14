@@ -72,7 +72,7 @@ object ConfigUi {
      * Searchable list of WORD centers; up to [Api.MAX_WATCHED_CENTERS] can be ticked.
      * [selected] is changed in place.
      */
-    fun centerPicker(context: Context, selected: MutableList<Int>, onChange: () -> Unit): LinearLayout {
+    fun centerPicker(context: Context, nearby: Nearby, selected: MutableList<Int>, onChange: () -> Unit): LinearLayout {
         val pal = Ui.palette(context)
         val all = Catalog.centers(context).sortedBy { it.name }
         val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -92,6 +92,13 @@ object ConfigUi {
             setPadding(dp(context, 10), dp(context, 13), dp(context, 8), dp(context, 13))
         }
         search.addWeighted(query)
+        val actions = Ui.row(context)
+        fun action(label: String, click: () -> Unit) = Ui.text(context, label, 15f, bold = true, color = Palette.BLUE).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(context, 14), 0, dp(context, 14))
+            setOnClickListener { click() }
+        }
+        root.addFull(actions)
         root.addFull(search)
         val list = Ui.card(context, 6)
         root.addFull(list, 12)
@@ -145,6 +152,20 @@ object ConfigUi {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) = rebuild()
+        })
+        actions.addWeighted(action("Najbliższe") {
+            nearby.locate { ids ->
+                selected.clear()
+                selected.addAll(ids)
+                query.setText("")
+                onChange()
+                rebuild()
+            }
+        })
+        actions.addWeighted(action("Mapa WORD") {
+            nearby.map { id ->
+                all.find { it.id == id }?.let { query.setText(it.name) }
+            }
         })
         rebuild()
         return root

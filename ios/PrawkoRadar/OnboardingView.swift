@@ -166,7 +166,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 14) {
                 bullet("lock.fill", "Nie znamy Twojego hasła — logujesz się na stronie rządowej.")
                 bullet("magnifyingglass", "Szukam tylko terminów; nic nie rezerwuję bez Ciebie.")
-                bullet("key.fill", "Później możesz włączyć automatyczne logowanie (zakładka Konto).")
+                bullet("key.fill", "Później możesz włączyć automatyczne logowanie (zakładka Profil).")
             }
             .padding(.horizontal, 4)
         }

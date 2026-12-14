@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import datetime, timedelta
 
-from public_stats import WARSAW, summarize, example
+from public_stats import WARSAW, summarize
 
 
 class PublicStatsTests(unittest.TestCase):
@@ -13,6 +13,14 @@ class PublicStatsTests(unittest.TestCase):
         instant = self.end - timedelta(days=days)
         return {"ts": int(instant.timestamp()*1000), "wordId": 26, "type": "caught",
                 "uid": "secret", "email": "private", **fields}
+
+    def test_first_alert_and_gain(self):
+        events = [self.event(gain=5), self.event(gain=11), self.event(gain=-4),
+                  self.event(type="first_alert", waitSeconds=900)]
+        week = summarize(events, self.end)[7]
+        self.assertEqual(week["gain"], 8)
+        self.assertEqual(week["wait"], 15)
+        self.assertEqual(sum(sum(row) for row in week["heat"]), 3)
 
     def test_calendar_boundaries(self):
         results = summarize([self.event(d) for d in (31, 30, 8, 7, 1, 0)], self.end)
@@ -33,8 +41,8 @@ class PublicStatsTests(unittest.TestCase):
         self.assertNotIn("secret", json.dumps(results))
         self.assertNotIn("private", json.dumps(results))
 
-    def test_empty_and_demo(self):
-        for result in (summarize([], self.end), example()):
+    def test_empty_and_populated(self):
+        for result in (summarize([], self.end), summarize([self.event()], self.end)):
             for n in (7, 30):
                 self.assertEqual(len(result[n]["days"]), n)
                 self.assertEqual(sum(result[n]["days"]), sum(result[n]["hours"]))

@@ -29,18 +29,20 @@ enum Notifier {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 
-    static func slotFound(best: Slot, all: [Slot]) {
+    static func slotFound(best: Slot, all: [Slot], current: LocalDay?) {
+        let title = best.gain(current).map { Access.daysLabel($0) + " wcześniej" } ?? "Wolny termin"
         var lines = all.prefix(5).map(\.describe).joined(separator: "\n")
         if all.count > 5 { lines += "\n… i \(all.count - 5) więcej" }
-        post(id: slotId, title: "Wcześniejszy termin: \(best.describe)",
+        post(id: slotId, title: title,
              body: lines + "\nDotknij, aby otworzyć rezerwację.", route: "reservation")
     }
 
     /// A slot reported by another user via the shared pool — not verified on this account.
-    static func poolSlot(best: Slot, all: [Slot]) {
+    static func poolSlot(best: Slot, all: [Slot], current: LocalDay?) {
+        let title = best.gain(current).map { Access.daysLabel($0) + " wcześniej" } ?? "Wolny termin"
         var lines = all.prefix(5).map(\.describe).joined(separator: "\n")
         if all.count > 5 { lines += "\n… i \(all.count - 5) więcej" }
-        post(id: poolId, title: "Z puli: \(best.describe)",
+        post(id: poolId, title: "Z puli · " + title,
              body: "Zgłoszone przez innego użytkownika — niezweryfikowane.\n" + lines + "\nDotknij, aby otworzyć rezerwację i potwierdzić.", route: "reservation")
     }
 
@@ -57,7 +59,7 @@ enum Notifier {
 
     static func accessEnded() {
         post(id: authId, title: "Radar zatrzymany",
-             body: "Twój dostęp wygasł. Kup kolejne \(Access.days) dni w zakładce Konto.", route: "konto")
+             body: "Twój dostęp wygasł. Kup kolejne \(Access.days) dni w zakładce Profil.", route: "konto")
     }
 
     /// Reminds to log in again shortly before the ~1 h session ceiling.

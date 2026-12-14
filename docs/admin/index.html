@@ -1,209 +1,628 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>PrawkoRadar — panel właściciela</title>
-<style>
-  :root{--blue:#1A4FC4;--purple:#3F2FB8;--mint:#34E0A1;--ink:#101828;--muted:#5A6478;--line:#E6E9F2;--bg:#F4F6FB;--card:#fff;}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif;}
-  header{background:linear-gradient(135deg,var(--blue),var(--purple));color:#fff;padding:22px 24px;display:flex;align-items:center;gap:12px;}
-  header svg{width:34px;height:34px;border-radius:10px;}
-  header b{font-size:18px}
-  header .sp{flex:1}
-  header button{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:9px;padding:7px 12px;font-size:13px;cursor:pointer;}
-  main{max-width:1040px;margin:22px auto;padding:0 20px;}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;box-shadow:0 8px 28px rgba(16,24,40,.05);margin-bottom:18px;}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;}
-  .kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;}
-  .kpi .n{font-size:30px;font-weight:750;letter-spacing:-.02em;}
-  .kpi .l{color:var(--muted);font-size:13px;margin-top:2px;}
-  h2{font-size:15px;margin:0 0 12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;}
-  label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;}
-  input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font-size:14px;}
-  .row{display:flex;gap:10px;flex-wrap:wrap}
-  .row>div{flex:1;min-width:150px}
-  button.primary{background:var(--blue);color:#fff;border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;margin-top:12px;}
-  table{width:100%;border-collapse:collapse;font-size:13.5px}
-  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
-  th{color:var(--muted);font-weight:600}
-  .bar{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--blue),var(--purple));}
-  .barrow{display:grid;grid-template-columns:200px 1fr 46px;align-items:center;gap:10px;margin:5px 0;font-size:13px}
-  .barrow .v{text-align:right;color:var(--muted)}
-  .muted{color:var(--muted)}
-  .hours{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;align-items:end;height:120px;margin-top:8px}
-  .hours .h{background:var(--mint);border-radius:3px 3px 0 0;min-height:2px;}
-  .hours .lab{font-size:9px;color:var(--muted);text-align:center}
-  .err{color:#B42318;font-size:13px;margin-top:8px}
-  .hide{display:none}
-  a{color:var(--blue)}
-  code{background:#EEF1F8;border-radius:6px;padding:1px 6px;font-size:12.5px}
-</style>
-</head>
-<body>
-<header>
-  <svg viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1F5BD8"/><stop offset="1" stop-color="#4338CA"/></linearGradient></defs><path d="M24,0 H76 A24,24 0 0,1 100,24 V76 A24,24 0 0,1 76,100 H24 A24,24 0 0,1 0,76 V24 A24,24 0 0,1 24,0 Z" fill="url(#g)"/><path d="M24,24 L24,76 L76,76" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="55" cy="48" r="6.5" fill="#34E0A1"/></svg>
-  <b>PrawkoRadar — panel właściciela</b><div class="sp"></div>
-  <span id="who" class="muted" style="color:#DCE4FF;font-size:13px"></span>
-  <button id="logout" class="hide">Wyloguj</button>
-</header>
-<main>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>PrawkoRadar — panel właściciela</title>
+    <style>
+      :root {
+        --blue: #1a4fc4;
+        --purple: #3f2fb8;
+        --mint: #34e0a1;
+        --ink: #101828;
+        --muted: #5a6478;
+        --line: #e6e9f2;
+        --bg: #f4f6fb;
+        --card: #fff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.55 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          Inter,
+          Arial,
+          sans-serif;
+      }
+      header {
+        background: linear-gradient(135deg, var(--blue), var(--purple));
+        color: #fff;
+        padding: 22px 24px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header svg {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+      }
+      header b {
+        font-size: 18px;
+      }
+      header .sp {
+        flex: 1;
+      }
+      header button {
+        background: rgba(255, 255, 255, 0.16);
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 9px;
+        padding: 7px 12px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      main {
+        max-width: 1040px;
+        margin: 22px auto;
+        padding: 0 20px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 18px 20px;
+        box-shadow: 0 8px 28px rgba(16, 24, 40, 0.05);
+        margin-bottom: 18px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 14px;
+      }
+      .kpi {
+        overflow-wrap: anywhere;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 16px 18px;
+      }
+      .kpi .n {
+        font-size: 30px;
+        font-weight: 750;
+        letter-spacing: -0.02em;
+      }
+      .kpi .l {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 2px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 0 0 12px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+        margin: 8px 0 3px;
+      }
+      input {
+        width: 100%;
+        padding: 9px 11px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        font-size: 14px;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .row > div {
+        flex: 1;
+        min-width: 150px;
+      }
+      button.primary {
+        background: var(--blue);
+        color: #fff;
+        border: none;
+        border-radius: 10px;
+        padding: 10px 16px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        margin-top: 12px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .bar {
+        height: 12px;
+        border-radius: 6px;
+        background: linear-gradient(90deg, var(--blue), var(--purple));
+      }
+      .barrow {
+        display: grid;
+        grid-template-columns: 200px 1fr 46px;
+        align-items: center;
+        gap: 10px;
+        margin: 5px 0;
+        font-size: 13px;
+      }
+      .barrow .v {
+        text-align: right;
+        color: var(--muted);
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .hours {
+        display: grid;
+        grid-template-columns: repeat(24, 1fr);
+        gap: 3px;
+        align-items: end;
+        height: 120px;
+        margin-top: 8px;
+      }
+      .hours .h {
+        background: var(--mint);
+        border-radius: 3px 3px 0 0;
+        min-height: 2px;
+      }
+      .hours .lab {
+        font-size: 9px;
+        color: var(--muted);
+        text-align: center;
+      }
+      .err {
+        color: #b42318;
+        font-size: 13px;
+        margin-top: 8px;
+      }
+      .hide {
+        display: none;
+      }
+      a {
+        color: var(--blue);
+      }
+      code {
+        background: #eef1f8;
+        border-radius: 6px;
+        padding: 1px 6px;
+        font-size: 12.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <svg viewBox="0 0 100 100">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#1F5BD8" />
+            <stop offset="1" stop-color="#4338CA" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M24,0 H76 A24,24 0 0,1 100,24 V76 A24,24 0 0,1 76,100 H24 A24,24 0 0,1 0,76 V24 A24,24 0 0,1 24,0 Z"
+          fill="url(#g)"
+        />
+        <path
+          d="M24,24 L24,76 L76,76"
+          stroke="#fff"
+          stroke-width="13"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+        />
+        <circle cx="55" cy="48" r="6.5" fill="#34E0A1" />
+      </svg>
+      <b>PrawkoRadar — panel właściciela</b>
+      <div class="sp"></div>
+      <span id="who" class="muted" style="color: #dce4ff; font-size: 13px"></span>
+      <button id="logout" class="hide">Wyloguj</button>
+    </header>
+    <main>
+      <div id="setup" class="card">
+        <h2>Połączenie z Firebase</h2>
+        <p class="muted">
+          Wklej dane z konsoli Firebase → <b>Ustawienia projektu → Twoje aplikacje → Web</b> (albo z aplikacji
+          Web, którą dodasz). Zapisują się tylko w tej przeglądarce. Potem zaloguj się swoim kontem
+          właściciela.
+        </p>
+        <div class="row">
+          <div><label>apiKey</label><input id="apiKey" placeholder="AIza…" /></div>
+          <div><label>projectId</label><input id="projectId" placeholder="prawkoradar-xxxx" /></div>
+        </div>
+        <div class="row">
+          <div><label>appId (Web)</label><input id="appId" placeholder="1:…:web:…" /></div>
+          <div>
+            <label>authDomain (opcjonalnie)</label
+            ><input id="authDomain" placeholder="projectId.firebaseapp.com" />
+          </div>
+        </div>
+        <hr style="border: none; border-top: 1px solid var(--line); margin: 16px 0" />
+        <div class="row">
+          <div><label>E-mail właściciela</label><input id="email" type="email" /></div>
+          <div><label>Hasło</label><input id="password" type="password" /></div>
+        </div>
+        <button class="primary" id="login">Zaloguj i wczytaj dane</button>
+        <div id="err" class="err"></div>
+      </div>
 
-  <div id="setup" class="card">
-    <h2>Połączenie z Firebase</h2>
-    <p class="muted">Wklej dane z konsoli Firebase → <b>Ustawienia projektu → Twoje aplikacje → Web</b> (albo z aplikacji Web, którą dodasz). Zapisują się tylko w tej przeglądarce. Potem zaloguj się swoim kontem właściciela.</p>
-    <div class="row">
-      <div><label>apiKey</label><input id="apiKey" placeholder="AIza…"></div>
-      <div><label>projectId</label><input id="projectId" placeholder="prawkoradar-xxxx"></div>
-    </div>
-    <div class="row">
-      <div><label>appId (Web)</label><input id="appId" placeholder="1:…:web:…"></div>
-      <div><label>authDomain (opcjonalnie)</label><input id="authDomain" placeholder="projectId.firebaseapp.com"></div>
-    </div>
-    <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
-    <div class="row">
-      <div><label>E-mail właściciela</label><input id="email" type="email"></div>
-      <div><label>Hasło</label><input id="password" type="password"></div>
-    </div>
-    <button class="primary" id="login">Zaloguj i wczytaj dane</button>
-    <div id="err" class="err"></div>
-  </div>
+      <p id="loadErr" class="err"></p>
+      <div id="dash" class="hide">
+        <div class="grid" style="margin-bottom: 18px">
+          <div class="kpi">
+            <div class="n" id="k-users">—</div>
+            <div class="l">Zarejestrowani</div>
+          </div>
+          <div class="kpi">
+            <div class="n" id="k-active">—</div>
+            <div class="l">Włączony monitoring</div>
+          </div>
+          <div class="kpi">
+            <div class="n" id="k-caught">—</div>
+            <div class="l">Złapane terminy (suma)</div>
+          </div>
+          <div class="kpi">
+            <div class="n" id="k-android">—</div>
+            <div class="l">Android</div>
+          </div>
+          <div class="kpi">
+            <div class="n" id="k-ios">—</div>
+            <div class="l">iPhone</div>
+          </div>
+        </div>
 
-  <div id="dash" class="hide">
-    <div class="grid" style="margin-bottom:18px">
-      <div class="kpi"><div class="n" id="k-users">—</div><div class="l">Zarejestrowani</div></div>
-      <div class="kpi"><div class="n" id="k-active">—</div><div class="l">Monitoruje teraz</div></div>
-      <div class="kpi"><div class="n" id="k-caught">—</div><div class="l">Złapane terminy (suma)</div></div>
-      <div class="kpi"><div class="n" id="k-android">—</div><div class="l">Android</div></div>
-      <div class="kpi"><div class="n" id="k-ios">—</div><div class="l">iPhone</div></div>
-    </div>
+        <div class="grid">
+          <div class="kpi">
+            <div class="n" id="daily">—</div>
+            <div class="l">Aktywni · ostatnie 24 h</div>
+          </div>
+          <div class="kpi">
+            <div class="n" id="monthly">—</div>
+            <div class="l">Aktywni · ostatnie 30 dni</div>
+          </div>
+          <div class="kpi">
+            <div class="n" id="expired">—</div>
+            <div class="l">Ostatni stan · brak sesji</div>
+          </div>
+          <div class="kpi">
+            <div class="n" id="errors">—</div>
+            <div class="l">Ostatni stan · błąd</div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Sprzedaż · RevenueCat</h2>
+          <div id="sales" class="grid"></div>
+          <p class="muted" id="salesNote"></p>
+        </div>
+        <div class="card">
+          <h2>Stan aplikacji według platformy</h2>
+          <div style="overflow: auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>System</th>
+                  <th>Konta</th>
+                  <th>Aktywni 24 h</th>
+                  <th>Monitoring</th>
+                  <th>Brak sesji</th>
+                  <th>Błędy</th>
+                </tr>
+              </thead>
+              <tbody id="systems"></tbody>
+            </table>
+          </div>
+          <p class="muted">
+            Ostatni raport urządzenia. Błędy obejmują problemy z siecią i nieoczekiwane odpowiedzi serwera.
+          </p>
+          <button class="primary" id="reload">Odśwież</button>
+        </div>
+        <div class="card">
+          <h2>Obserwowane ośrodki (ilu użytkowników)</h2>
+          <div id="centers"></div>
+        </div>
 
-    <div class="card">
-      <h2>Obserwowane ośrodki (ilu użytkowników)</h2>
-      <div id="centers"></div>
-    </div>
+        <div class="card">
+          <h2>Złapane terminy — o której godzinie</h2>
+          <div class="hours" id="hours"></div>
+          <div
+            style="display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; margin-top: 3px"
+            id="hourLabels"
+          ></div>
+          <p class="muted" id="hoursNote" style="margin-top: 10px"></p>
+        </div>
 
-    <div class="card">
-      <h2>Złapane terminy — o której godzinie</h2>
-      <div class="hours" id="hours"></div>
-      <div style="display:grid;grid-template-columns:repeat(24,1fr);gap:3px;margin-top:3px" id="hourLabels"></div>
-      <p class="muted" id="hoursNote" style="margin-top:10px"></p>
-    </div>
+        <div class="card">
+          <h2>Użytkownicy</h2>
+          <div style="overflow: auto">
+            <table id="users">
+              <thead>
+                <tr>
+                  <th>E-mail</th>
+                  <th>Platforma</th>
+                  <th>Wordów</th>
+                  <th>Złapane</th>
+                  <th>Z puli</th>
+                  <th>Monitoruje</th>
+                  <th>Stan</th>
+                  <th>Zmiana stanu</th>
+                  <th>Ostatnio</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
 
-    <div class="card">
-      <h2>Użytkownicy</h2>
-      <div style="overflow:auto"><table id="users"><thead><tr>
-        <th>E-mail</th><th>Platforma</th><th>Wordów</th><th>Złapane</th><th>Z puli</th><th>Monitoruje</th><th>Ostatnio</th>
-      </tr></thead><tbody></tbody></table></div>
-    </div>
+        <div class="card">
+          <h2>Ostatnie zdarzenia</h2>
+          <div style="overflow: auto">
+            <table id="events">
+              <thead>
+                <tr>
+                  <th>Czas</th>
+                  <th>Typ</th>
+                  <th>Użytkownik</th>
+                  <th>Ośrodek</th>
+                  <th>Termin</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
 
-    <div class="card">
-      <h2>Ostatnie zdarzenia</h2>
-      <div style="overflow:auto"><table id="events"><thead><tr>
-        <th>Czas</th><th>Typ</th><th>Użytkownik</th><th>Ośrodek</th><th>Termin</th>
-      </tr></thead><tbody></tbody></table></div>
-    </div>
-  </div>
-</main>
+    <script src="../map/centers.js"></script>
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+      import {
+        getAuth,
+        signInWithEmailAndPassword,
+        onAuthStateChanged,
+        signOut,
+      } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+      import {
+        getFirestore,
+        collection,
+        getDocs,
+        query,
+        orderBy,
+        limit,
+      } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, collection, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+      const $ = (id) => document.getElementById(id);
+      const CENTERS = Object.fromEntries(points.map((p) => [p.id, p.name]));
+      const centerName = (id) => CENTERS[String(id)] || "WORD #" + id;
 
-const CENTERS = {"3003":"DORD Bolesławiec","2":"DORD Jelenia Góra","68":"DORD Jelenia Góra O/T Głogów","72":"DORD Jelenia Góra O/T Milicz","1":"DORD Legnica","1002":"DORD Legnica /del Lubań","4":"DORD Wałbrzych","5":"DORD Wałbrzych /O Kłodzko","63":"DORD Wałbrzych /O Świdnica","3":"DORD Wrocław","21":"MORD Kraków","64":"MORD Kraków /O Oświęcim","22":"MORD Kraków/O Kraków","24":"MORD Nowy Sącz","69":"MORD Nowy Sącz O/T Nowy Targ","23":"MORD Tarnów","43":"PORD Gdańsk","73":"PORD Gdańsk O/Chojnice","42":"PORD Gdańsk O/Gdynia","10":"WORD Biała Podlaska","65":"WORD Biała Podlaska /O Łuków","38":"WORD Białystok","38001":"WORD Białystok del / Bielsk Podlaski ","8":"WORD Bydgoszcz","8001":"WORD Bydgoszcz O/T Inowrocław","12":"WORD Chełm","29":"WORD Ciechanów","29001":"WORD Ciechanów O/T Mława","44":"WORD Częstochowa","74":"WORD Częstochowa O/T Zawiercie","53":"WORD Elbląg","14":"WORD Gorzów Wielkopolski","2002":"WORD Jelenia Góra / del Kamienna Góra ","2001":"WORD Jelenia Góra del Bolesławiec","55":"WORD Kalisz","45":"WORD Katowice","50":"WORD Katowice O/T Bytom","46":"WORD Katowice O/T Dąbrowa Górnicza","48":"WORD Katowice O/T Jastrzębie Zdrój","49":"WORD Katowice O/T Rybnik","47":"WORD Katowice O/T Tychy","62":"WORD Kielce /O Ostrowiec Św.","56":"WORD Konin","36":"WORD Krosno","57":"WORD Leszno","1001":"WORD Lubin","11":"WORD Lublin","66":"WORD Lublin /O Puławy","11001":"WORD Lublin O/T Kraśnik","75":"WORD Olsztyn O/ Ełk","33":"WORD Opole","67":"WORD Opole /O Kędzierzyn Koźle","71":"WORD Opole /O Nysa","28":"WORD Ostrołęka","20":"WORD Piotrków Trybunalski","59":"WORD Piła","58":"WORD Poznań","37":"WORD Przemyśl","30":"WORD Płock","30001":"WORD Płock M/E Sochaczew","32":"WORD Radom","32001":"WORD Radom / Radomskiego","32004":"WORD Radom M/E Grójec","32003":"WORD Radom M/E Kozienice","35":"WORD Rzeszów","31":"WORD Siedlce","31001":"WORD Siedlce M/E Garwolin","18":"WORD Sieradz","19001":"WORD Skierniewice /del Kutno","40":"WORD Suwałki","60":"WORD Szczecin","60001":"WORD Szczecin/ del Barlinek ","41":"WORD Słupsk","34":"WORD Tarnobrzeg","7":"WORD Toruń","9":"WORD Toruń /O Grudziądz","26":"WORD Warszawa M/E Bemowo","25":"WORD Warszawa M/E Odlewnicza","3002":"WORD Wrocław M/E Oleśnica","3001":"WORD Wrocław M/E Oława","6":"WORD Włocławek","13":"WORD Zamość","70":"WORD Zamość O/Biłgoraj","15":"WORD Zielona Góra","51":"WORD w Bielsku-Białej","16":"WORD Łódź","19":"WORD Łódź, OT w Skierniewicach","54":"WORD – RCBRD Olsztyn","52":"Wojewódzki Ośrodek Ruchu Drogowego w Kielcach","61":"ZORD Koszalin","61001":"ZORD Koszalin O/T Szczecinek"};
-const $ = id => document.getElementById(id);
-const centerName = id => CENTERS[String(id)] || ("WORD #" + id);
+      // Restore saved config.
+      for (const k of ["apiKey", "projectId", "appId", "authDomain", "email"]) {
+        const v = localStorage.getItem("pr_" + k);
+        if (v) $(k).value = v;
+      }
 
-// Restore saved config.
-for (const k of ["apiKey","projectId","appId","authDomain","email"]) {
-  const v = localStorage.getItem("pr_"+k); if (v) $(k).value = v;
-}
+      let app, auth, db;
 
-let app, auth, db;
+      function connect() {
+        const cfg = {
+          apiKey: $("apiKey").value.trim(),
+          projectId: $("projectId").value.trim(),
+          appId: $("appId").value.trim(),
+          authDomain: $("authDomain").value.trim() || $("projectId").value.trim() + ".firebaseapp.com",
+        };
+        for (const k of ["apiKey", "projectId", "appId", "authDomain", "email"])
+          localStorage.setItem("pr_" + k, k === "email" ? $("email").value.trim() : cfg[k] || "");
+        if (app) return;
+        app = initializeApp(cfg);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        onAuthStateChanged(auth, (u) => {
+          if (u) load().catch((e) => ($("loadErr").textContent = e.message));
+          else if (!$("dash").classList.contains("hide")) location.reload();
+        });
+      }
 
-function connect() {
-  const cfg = {
-    apiKey: $("apiKey").value.trim(),
-    projectId: $("projectId").value.trim(),
-    appId: $("appId").value.trim(),
-    authDomain: ($("authDomain").value.trim() || $("projectId").value.trim()+".firebaseapp.com"),
-  };
-  for (const k of ["apiKey","projectId","appId","authDomain","email"]) localStorage.setItem("pr_"+k, k==="email"?$("email").value.trim():cfg[k]||"");
-  app = initializeApp(cfg);
-  auth = getAuth(app);
-  db = getFirestore(app);
-}
+      $("login").onclick = async () => {
+        $("err").textContent = "";
+        try {
+          connect();
+          await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+        } catch (e) {
+          $("err").textContent = "Błąd: " + (e.code || e.message);
+        }
+      };
+      $("logout").onclick = () => signOut(auth);
 
-$("login").onclick = async () => {
-  $("err").textContent = "";
-  try {
-    connect();
-    await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
-  } catch (e) { $("err").textContent = "Błąd: " + (e.code || e.message); }
-};
-$("logout").onclick = () => signOut(auth);
+      async function load() {
+        $("setup").classList.add("hide");
+        $("dash").classList.remove("hide");
+        $("logout").classList.remove("hide");
+        $("who").textContent = auth.currentUser?.email || "";
 
-async function load() {
-  $("setup").classList.add("hide");
-  $("dash").classList.remove("hide");
-  $("logout").classList.remove("hide");
-  $("who").textContent = auth.currentUser?.email || "";
-
-  let users = [];
-  try {
-    const snap = await getDocs(collection(db, "stats_users"));
-    snap.forEach(d => users.push(d.data()));
-  } catch (e) { $("err").textContent = "Nie można wczytać stats_users: " + (e.code||e.message) + " — sprawdź, czy wklejony UID w regułach to Twoje konto."; }
-
-  $("k-users").textContent = users.length;
-  $("k-active").textContent = users.filter(u => u.monitoringEnabled).length;
-  $("k-caught").textContent = users.reduce((s,u)=>s+(u.caughtTotal||0),0);
-  $("k-android").textContent = users.filter(u=>u.platform==="android").length;
-  $("k-ios").textContent = users.filter(u=>u.platform==="ios").length;
-
-  // Watched-center histogram.
-  const counts = {};
-  users.forEach(u => (u.watchedCenters||[]).forEach(c => counts[c]=(counts[c]||0)+1));
-  const rows = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
-  const max = Math.max(1, ...rows.map(r=>r[1]));
-  $("centers").innerHTML = rows.length ? rows.map(([id,n])=>
-    `<div class="barrow"><div>${centerName(id)}</div><div><div class="bar" style="width:${Math.round(n/max*100)}%"></div></div><div class="v">${n}</div></div>`
-  ).join("") : "<p class='muted'>Brak danych.</p>";
-
-  // Users table.
-  const fmt = t => t ? new Date(t).toLocaleString("pl-PL") : "—";
-  $("users").querySelector("tbody").innerHTML = users
-    .sort((a,b)=>(b.lastActiveAt||0)-(a.lastActiveAt||0))
-    .map(u=>`<tr><td>${u.email||u.uid||"—"}</td><td>${u.platform||"—"}</td><td>${u.watchedCount??(u.watchedCenters?u.watchedCenters.length:0)}</td><td>${u.caughtTotal||0}</td><td>${u.poolHitsTotal||0}</td><td>${u.monitoringEnabled?"✓":"—"}</td><td>${fmt(u.lastActiveAt)}</td></tr>`)
-    .join("") || "<tr><td colspan=7 class='muted'>Brak</td></tr>";
-
-  // Events + caught-by-hour.
-  let events = [];
-  try {
-    const q = query(collection(db,"stats_events"), orderBy("ts","desc"), limit(500));
-    const snap = await getDocs(q);
-    snap.forEach(d=>events.push(d.data()));
-  } catch(e) { /* index/empty */ }
-
-  const byHour = new Array(24).fill(0);
-  events.filter(e=>e.type==="caught").forEach(e=>{ byHour[new Date(e.ts).getHours()]++; });
-  const hmax = Math.max(1, ...byHour);
-  $("hours").innerHTML = byHour.map(v=>`<div class="h" style="height:${Math.round(v/hmax*100)}%" title="${v}"></div>`).join("");
-  $("hourLabels").innerHTML = byHour.map((_,h)=> h%3===0 ? `<div class="lab">${h}</div>` : "<div></div>").join("");
-  $("hoursNote").textContent = events.length ? `Złapane terminy wg godziny zgłoszenia (ostatnie ${events.filter(e=>e.type==='caught').length} zdarzeń typu „caught").` : "Brak zdarzeń (albo brak indeksu dla stats_events).";
-
-  $("events").querySelector("tbody").innerHTML = events.slice(0,60).map(e=>
-    `<tr><td>${fmt(e.ts)}</td><td>${e.type||""}</td><td>${e.uid? (e.uid.slice(0,8)+"…"):""}</td><td>${e.wordId?centerName(e.wordId):""}</td><td>${e.slotDateTime||""}</td></tr>`
-  ).join("") || "<tr><td colspan=5 class='muted'>Brak</td></tr>";
-}
-
-// Re-attach auth state if config already present.
-if (localStorage.getItem("pr_apiKey")) {
-  try { connect(); onAuthStateChanged(auth, u => { if (u) load(); }); } catch(e){}
-}
-</script>
-</body>
+        $("password").value = "";
+        $("loadErr").textContent = "";
+        const documents = async (q) => (await getDocs(q)).docs.map((d) => ({ ...d.data(), id: d.id }));
+        const users = await documents(collection(db, "stats_users"));
+        const stale = (u) =>
+          ["noSession", "authExpired", "NO_SESSION", "AUTH_EXPIRED"].includes(u.checkStatus);
+        const errors = (u) =>
+          ["networkError", "unexpected", "NETWORK_ERROR", "UNEXPECTED"].includes(u.checkStatus);
+        const active = (u, n = 1) => u.lastActiveAt >= Date.now() - n * 86400000;
+        const number = (v) => (Number.isFinite(v) ? v : 0);
+        const fmt = (t) =>
+          Number.isFinite(t) ? new Date(t).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" }) : "—";
+        const text = (tag, value, cls = "") => {
+          const el = document.createElement(tag);
+          el.className = cls;
+          el.textContent = String(value ?? "—");
+          return el;
+        };
+        function table(body, rows) {
+          body.replaceChildren(
+            ...rows.map((values) => {
+              const row = document.createElement("tr");
+              for (const value of values) row.append(text("td", value));
+              return row;
+            }),
+          );
+        }
+        $("k-users").textContent = users.length;
+        $("k-active").textContent = users.filter((u) => u.monitoringEnabled).length;
+        $("k-caught").textContent = users.reduce((s, u) => s + number(u.caughtTotal), 0);
+        $("daily").textContent = users.filter((u) => active(u)).length;
+        $("monthly").textContent = users.filter((u) => active(u, 30)).length;
+        const reporting = users.some((u) => u.checkStatus);
+        $("expired").textContent = reporting ? users.filter(stale).length : "—";
+        $("errors").textContent = reporting ? users.filter(errors).length : "—";
+        table(
+          $("systems"),
+          ["android", "ios"].map((os) => {
+            const group = users.filter((u) => u.platform === os);
+            $("k-" + os).textContent = group.length;
+            return [
+              os === "ios" ? "iOS" : "Android",
+              group.length,
+              group.filter((u) => active(u)).length,
+              group.filter((u) => u.monitoringEnabled).length,
+              group.filter(stale).length,
+              group.filter(errors).length,
+            ];
+          }),
+        );
+        const counts = new Map();
+        for (const user of users) {
+          for (const id of new Set(Array.isArray(user.watchedCenters) ? user.watchedCenters : [])) {
+            if (Number.isInteger(id) && CENTERS[id]) counts.set(id, (counts.get(id) || 0) + 1);
+          }
+        }
+        const max = Math.max(1, ...counts.values());
+        $("centers").replaceChildren(
+          ...Array.from(counts)
+            .sort((a, b) => b[1] - a[1])
+            .map(([id, count]) => {
+              const row = text("div", "", "barrow");
+              const cell = text("div", "");
+              const bar = text("div", "", "bar");
+              bar.style.width = (100 * count) / max + "%";
+              cell.append(bar);
+              row.append(text("div", centerName(id)), cell, text("div", count, "v"));
+              return row;
+            }),
+        );
+        if (!counts.size) $("centers").textContent = "Zbieramy statystyki. Potrwa to kilka dni.";
+        table(
+          $("users").querySelector("tbody"),
+          users
+            .sort((a, b) => number(b.lastActiveAt) - number(a.lastActiveAt))
+            .map((u) => [
+              u.email || u.id,
+              u.platform,
+              u.watchedCount,
+              u.caughtTotal || 0,
+              u.poolHitsTotal || 0,
+              u.monitoringEnabled ? "✓" : "—",
+              u.checkStatus,
+              fmt(u.checkedAt),
+              fmt(u.lastActiveAt),
+            ]),
+        );
+        const events = await documents(
+          query(collection(db, "stats_events"), orderBy("ts", "desc"), limit(500)),
+        );
+        const hour = new Intl.DateTimeFormat("pl-PL", {
+          timeZone: "Europe/Warsaw",
+          hour: "2-digit",
+          hourCycle: "h23",
+        });
+        const hours = Array(24).fill(0);
+        for (const e of events)
+          if (e.type === "caught" && Number.isFinite(e.ts) && Math.abs(e.ts) < 8.64e15)
+            hours[Number(hour.format(e.ts))]++;
+        const peak = Math.max(1, ...hours);
+        $("hours").replaceChildren(
+          ...hours.map((v) => {
+            const h = text("div", "", "h");
+            h.style.height = (100 * v) / peak + "%";
+            h.title = String(v);
+            return h;
+          }),
+        );
+        $("hourLabels").replaceChildren(...hours.map((_, h) => text("div", h % 3 === 0 ? h : "", "lab")));
+        $("hoursNote").textContent = "Wykrycia w ostatnich " + events.length + " zdarzeniach · czas polski.";
+        table(
+          $("events").querySelector("tbody"),
+          events
+            .slice(0, 60)
+            .map((e) => [
+              fmt(e.ts),
+              e.type,
+              String(e.uid || "").slice(0, 8),
+              Number.isInteger(e.wordId) ? centerName(e.wordId) : "—",
+              e.slotDateTime,
+            ]),
+        );
+        $("sales").replaceChildren();
+        try {
+          const sales = await documents(collection(db, "stats_sales"));
+          if (!sales.length) {
+            $("salesNote").textContent = "Brak zdarzeń sprzedaży. Sprawdź połączenie z RevenueCat.";
+            return;
+          }
+          const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw" });
+          const today = day.format(Date.now());
+          const metric = (title, val) => {
+            const tile = text("div", "", "kpi");
+            tile.append(text("div", val, "n"), text("div", title, "l"));
+            $("sales").append(tile);
+          };
+          for (const currency of new Set(sales.map((s) => s.currency))) {
+            const receipts = sales.filter((s) => s.currency === currency);
+            for (const [label, prefix] of [
+              ["Dzisiaj", today],
+              ["W tym miesiącu", today.slice(0, 7)],
+            ]) {
+              const sum = receipts
+                .filter((s) => day.format(s.ts).startsWith(prefix))
+                .reduce((acc, s) => acc + s.amount, 0);
+              metric(label, sum.toLocaleString("pl-PL", { style: "currency", currency }));
+            }
+          }
+          const buyers = new Set(sales.filter((s) => !s.refund && s.amount > 0).map((s) => s.uid));
+          const paid = users.filter((u) => buyers.has(u.id)).length;
+          metric(
+            "Konwersja kont na zakup",
+            users.length ? ((100 * paid) / users.length).toFixed(1) + "%" : "—",
+          );
+          $("salesNote").textContent =
+            "Sprzedaż brutto po zwrotach, przed potrąceniem prowizji. " +
+            paid +
+            " z " +
+            users.length +
+            " kont dokonało zakupu od podłączenia RevenueCat. Czas polski.";
+        } catch (e) {
+          $("salesNote").textContent = "Nie udało się odczytać stats_sales. Sprawdź reguły Firestore.";
+        }
+      }
+      $("reload").onclick = () => load().catch((e) => ($("loadErr").textContent = e.message));
+      if (localStorage.getItem("pr_apiKey")) connect();
+    </script>
+  </body>
 </html>

@@ -23,3 +23,10 @@ ios/Config/Secrets.xcconfig
 ios/PrawkoRadar/GoogleService-Info.plist
 app/google-services.json
 ios/PrawkoRadar/PrawkoRadar.entitlements
+
+ios/RadarWidget/Info.plist
+ios/RadarWidget/RadarWidget.entitlements
+
+functions/node_modules/
+functions/.env*
+functions/.secret.local

@@ -2,7 +2,7 @@ import IKCore
 import SwiftUI
 import UIKit
 
-/// Sign in first, then the first-run setup, then the four tabs.
+/// Sign in first, then the first-run setup, then the three tabs.
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var account = Account.shared
@@ -40,11 +40,9 @@ struct MainTabs: View {
                 .badge(model.bestSlot == nil ? 0 : 1)
                 .tag("terminy")
             AccountTab()
-                .tabItem { Label("Konto", systemImage: "person.crop.circle") }
+                .tabItem { Label("Profil", systemImage: "person.crop.circle") }
                 .tag("konto")
-            SettingsTab()
-                .tabItem { Label("Ustawienia", systemImage: "gearshape") }
-                .tag("ustawienia")
+
         }
     }
 }
@@ -149,6 +147,9 @@ private struct NextSlotHero: View {
                         .lineLimit(1)
                     Text("\(ConfigSummary.shortName(best.wordName)) · \(best.examType.label)")
                         .font(.subheadline)
+                    if let days = best.gain(model.state.config?.currentSlotDate) {
+                        Text("Możesz zdawać \(Access.daysLabel(days)) wcześniej").font(.subheadline.bold())
+                    }
                     Text("Zobacz szczegóły  →").font(.subheadline.bold()).padding(.top, 8)
                 }
                 .multilineTextAlignment(.leading)
@@ -348,7 +349,7 @@ private struct CountdownRing: View {
     }
 }
 
-/// "Dostęp 30 dni · aktywny do …" row, opens Konto.
+/// "Dostęp · aktywny do …" row, opens Konto.
 private struct AccessRow: View {
     @EnvironmentObject private var model: AppModel
 
@@ -362,8 +363,8 @@ private struct AccessRow: View {
                         .frame(width: 46, height: 46)
                         .background(Theme.blue.opacity(0.12), in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Dostęp do radaru").font(.headline).foregroundStyle(.primary)
-                        Text(model.state.accessUntil.map { "aktywny do \(Theme.day($0))" } ?? "aktywny")
+                        Text(model.accessEnd == model.trialEnd && !model.isDemo ? "7 dni gratis" : "Dostęp do radaru").font(.headline).foregroundStyle(.primary)
+                        Text(model.accessEnd.map { "aktywny do \(Theme.day($0))" } ?? "aktywny")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -748,7 +749,7 @@ struct PkkSheet: View {
                     .disabled(!model.hasSession || fetching)
                 } footer: {
                     if let message { Text(message).foregroundStyle(Theme.red) }
-                    else if !model.hasSession { Text("Najpierw połącz konto info-kierowca.pl (zakładka Konto).") }
+                    else if !model.hasSession { Text("Najpierw połącz konto info-kierowca.pl (zakładka Profil).") }
                 }
             }
             .navigationTitle("Numer PKK")
@@ -990,7 +991,7 @@ private struct BestSlotHero: View {
             if let current = model.state.config?.currentSlotDate {
                 let gain = Theme.daysFromToday(current) - Theme.daysFromToday(slot.dateTime.day)
                 if gain > 0 {
-                    Label("\(gain) dni wcześniej niż Twój termin (\(current.display))", systemImage: "arrow.up.forward")
+                    Label("\(Access.daysLabel(gain)) wcześniej niż Twój termin (\(current.display))", systemImage: "arrow.up.forward")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.green)
                 }
@@ -1058,6 +1059,15 @@ private struct CaughtSection: View {
     @State private var expanded = false
     @EnvironmentObject private var model: AppModel
 
+    private func summary(_ caught: [CaughtSlot]) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = LocalDay.warsaw
+        let today = caught.filter { calendar.isDateInToday($0.foundAt) }.count
+        let grouped = Dictionary(grouping: caught) { calendar.component(.hour, from: $0.foundAt) }
+        let hour = grouped.keys.sorted().max { (grouped[$0]?.count ?? 0) < (grouped[$1]?.count ?? 0) } ?? 0
+        return String(format: "Dzisiaj: %d · Najczęściej o %02d:00–%02d:00", today, hour, hour + 1)
+    }
+
     private func when(_ date: Date) -> String {
         let cal = Calendar.current
         if cal.isDateInToday(date) { return "dziś \(Theme.time(date))" }
@@ -1075,12 +1085,15 @@ private struct CaughtSection: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Historia radaru", trailing: nil)
             if caught.isEmpty {
-                Text("Tu zobaczysz każdy wcześniejszy termin, który radar złapał — także te, które ktoś już zajął.")
+                Text("Zbieramy statystyki. Potrwa to kilka dni. Tutaj zobaczysz ostatnie wykrycia.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
             } else {
                 DisclosureGroup(isExpanded: $expanded) {
+                    Text(summary(caught)).font(.subheadline.bold()).foregroundStyle(Theme.blue)
+                    Text("Wykrycia w historii telefonu: \(caught.count)")
+                        .font(.caption).foregroundStyle(.secondary)
                     ForEach(Array(caught.enumerated()), id: \.element.id) { index, item in
                         let free = available.contains(item.slot.signature)
                         Button {

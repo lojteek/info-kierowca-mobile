@@ -87,6 +87,9 @@ class CoreTest {
     @Test
     fun slotJsonRoundTrip() {
         val s = Slot(26, "WORD X", ExamType.PRACTICE, LocalDateTime.of(2026, 1, 2, 3, 4), null, "7")
+        assertEquals(1, s.gain(LocalDate.of(2026, 1, 3)))
+        assertEquals(null, s.gain(null))
+        assertEquals(null, s.gain(LocalDate.of(2026, 1, 2)))
         assertEquals(listOf(s), Slot.listFromJson(Slot.listToJson(listOf(s))))
     }
 
@@ -199,11 +202,14 @@ class CoreTest {
     fun accessStacksPurchasesAndCountsDays() {
         val day = 24L * 60 * 60 * 1000
         assertEquals(0L, Access.until(emptyList()))
-        assertEquals(30 * day, Access.until(listOf(0L)))
+        assertEquals(14 * day, Access.until(listOf(0L)))
         // A second purchase while still active extends from the current end.
-        assertEquals(60 * day, Access.until(listOf(10 * day, 0L)))
+        assertEquals(28 * day, Access.until(listOf(10 * day, 0L)))
         // A purchase after expiry starts from its own time.
-        assertEquals(130 * day, Access.until(listOf(0L, 100 * day)))
+        assertEquals(114 * day, Access.until(listOf(0L, 100 * day)))
+        assertEquals(8 * day, Access.entitlement(day, emptyList()))
+        assertEquals(22 * day, Access.entitlement(day, listOf(Access.PRODUCT_ID to 2 * day)))
+        assertEquals(64 * day, Access.entitlement(day, listOf(Access.PRODUCT_ID to 22 * day, Access.LEGACY_ID to 20 * day, "other" to 99 * day)))
         assertTrue(Access.isActive(30 * day, 29 * day))
         assertTrue(!Access.isActive(30 * day, 30 * day))
         assertEquals(1, Access.daysLeft(30 * day, 29 * day + 1))

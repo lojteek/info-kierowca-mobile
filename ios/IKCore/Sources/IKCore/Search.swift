@@ -143,6 +143,8 @@ public struct WordCenter: Codable, Hashable, Identifiable {
     public let id: Int
     public let name: String
     public let location: String?
+    public let lat: Double?
+    public let lon: Double?
 }
 
 public struct LicenseCategory: Codable, Hashable, Identifiable {

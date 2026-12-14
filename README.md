@@ -32,7 +32,7 @@ Wersja mobilna projektu [info-kierowca-notifier](https://github.com/FilipNowakow
 - **Ponowne logowanie** — sesja info-kierowca.pl wygasa po ok. godzinie. Z zapisanym loginem
   Profilu Zaufanego aplikacja sama przeklikuje logowanie i wpisuje login i hasło. Wersja ze Sklepu Play
   prosi Cię tylko o kod z SMS-a; wersja APK z GitHuba odczytuje go sama.
-- **Konto PrawkoRadar** (e-mail, Google, Apple) i dostęp **20 zł za 30 dni** — jednorazowo, bez odnawiania.
+- **Konto PrawkoRadar** (e-mail, Google, Apple) i dostęp **7 dni za darmo od rejestracji, potem 9,99 zł za 14 dni** — jednorazowo, bez odnawiania.
 - **Tryb demonstracyjny** z przykładowymi danymi — ekran logowania → „Zobacz przykład bez konta”.
 
 Aplikacja tylko **czyta** dostępność terminów — niczego sama nie rezerwuje.
@@ -52,17 +52,16 @@ Wymagany Android 8.0 lub nowszy.
    Numer PKK i kategoria pobiorą się same.
 3. **Wstępna konfiguracja** — do 3 ośrodków WORD, rodzaj egzaminu (teoria / praktyka), kategoria,
    Twój obecny termin, godziny i data „szukaj od”.
-4. **Włącz radar.** Monitorowanie wymaga dostępu **20 zł za 30 dni** (jednorazowo, bez odnawiania)
-   — kupisz go w zakładce **Konto**.
+4. **Włącz radar.** Monitorowanie wymaga dostępu **7 dni za darmo od rejestracji, potem 9,99 zł za 14 dni** (jednorazowo, bez odnawiania)
+   — kupisz go w zakładce **Profil**.
 
-Potem aplikacja ma cztery zakładki na dole:
+Potem aplikacja ma trzy zakładki na dole:
 
 | Zakładka | Co tam jest |
 |---|---|
 | **Radar** | najbliższy termin, odliczanie, włączanie i wstrzymywanie, sprawdzanie ręczne, ośrodki i filtry egzaminu |
 | **Terminy** | szczegóły najlepszego terminu i przycisk rezerwacji, pozostałe wolne miejsca oraz rozwijana historia radaru |
-| **Konto** | konto PrawkoRadar, dostęp 20 zł / 30 dni, połączenie z info-kierowca.pl, automatyczne logowanie Profilem Zaufanym |
-| **Ustawienia** | częstotliwość sprawdzania, „Sprawdź teraz”, zgody telefonu, pomoc, konfiguracja od nowa, dziennik |
+| **Profil** | konto PrawkoRadar, dostęp 9,99 zł / 14 dni, połączenie z info-kierowca.pl, automatyczne logowanie Profilem Zaufanym, ustawienia (częstotliwość sprawdzania, „Sprawdź teraz”, zgody telefonu, pomoc, konfiguracja od nowa, dziennik) |
 
 **Dlaczego nie co minutę?** info-kierowca.pl pozwala na ok. 10 wyszukiwań w ciągu godziny i po
 przekroczeniu zwraca błąd 429 (blokada wyszukiwania). Dlatego radar sprawdza co 6 minut — jedno
@@ -93,7 +92,7 @@ aplikacji w ustawieniach baterii producenta.
 - Numer PKK i ciasteczka sesji trafiają wyłącznie do info-kierowca.pl.
 - Konto PrawkoRadar (adres e-mail lub konto Google/Apple) obsługuje Firebase Authentication,
   a zakupy — RevenueCat (identyfikator konta i historia zakupów). Aplikacja nie ma analityki.
-- Konto można usunąć w aplikacji: **Konto → Usuń konto** (wymóg App Store i Google Play).
+- Konto można usunąć w aplikacji: **Profil → Usuń konto** (wymóg App Store i Google Play).
 
 > Aplikacja korzysta z nieudokumentowanego API info-kierowca.pl, które może się w każdej chwili
 > zmienić lub zostać zablokowane. Automatyczne logowanie zależy od wyglądu stron gov.pl.
@@ -156,14 +155,14 @@ Bez tych kluczy aplikacja też się buduje: nie pyta o konto, a radar działa za
    przez Apple na Androidzie wymaga jeszcze w Firebase: *Services ID*, klucza i Team ID z
    [developer.apple.com](https://developer.apple.com) (instrukcja w panelu Firebase przy dostawcy Apple).
 
-### RevenueCat (płatność 20 zł / 30 dni)
+### RevenueCat (płatność 9,99 zł / 14 dni)
 
-1. **Produkt `prawkoradar_30_dni`, cena 19,99–20 zł:**
+1. **Produkt `prawkoradar_14_dni`, cena 9,99 zł:**
    - Play Console → *Produkty w aplikacji* → **produkt jednorazowy** (konsumpcyjny);
    - App Store Connect → *In-App Purchases* → **Non-Renewing Subscription**.
 2. [app.revenuecat.com](https://app.revenuecat.com) → projekt z dwiema aplikacjami (Play Store i App
    Store), dodaj produkt w obu, utwórz **Offering** „default” (oznaczony jako *current*) z jednym
-   pakietem zawierającym ten produkt. Entitlementy nie są potrzebne — aplikacja liczy 30 dni od zakupu
+   pakietem zawierającym ten produkt. Entitlementy nie są potrzebne — aplikacja liczy 14 dni od zakupu lub końca aktywnego dostępu
    i dolicza kolejne zakupy.
 3. Klucze publiczne SDK: `goog_...` → sekret `REVENUECAT_ANDROID_KEY`, `appl_...` → `REVENUECAT_IOS_KEY`
    w `ios/Config/Secrets.xcconfig`.
@@ -304,7 +303,7 @@ Uwagi do weryfikacji w App Review:
   *Purchases → Purchase History* — powiązane z użytkownikiem, cel „App Functionality”, bez śledzenia.
 - W *App Review Information* podaj testowe konto PrawkoRadar (e-mail i hasło) z wykupionym dostępem
   albo opisz tryb demonstracyjny („Zobacz przykład bez konta”).
-- Zakup `prawkoradar_30_dni` (Non-Renewing Subscription) wyślij do weryfikacji razem z pierwszą
+- Zakup `prawkoradar_14_dni` (Non-Renewing Subscription) wyślij do weryfikacji razem z pierwszą
   wersją aplikacji.
 
 CI (`.github/workflows/ios.yml`) przy każdej zmianie w `ios/` uruchamia testy `IKCore` i kompiluje
@@ -318,24 +317,55 @@ z [info-kierowca-notifier](https://github.com/FilipNowakowicz/info-kierowca-noti
 ## Strona i statystyki publiczne
 
 Strona w `docs/` działa bez bundlera. Uruchom `python -m http.server 3000 --directory docs`.
-Wyszukiwarka obejmuje katalog z Androida. Po zmianie katalogu odśwież dane poleceniem
-`python scripts/public_stats.py --demo`. W repozytorium pozostaw przykładowy `docs/stats.js`.
+`python -B scripts/word_pages.py` generuje katalog i strony poszczególnych WORD-ów oraz
+`docs/map/centers.js` dla strony, panelu i aplikacji Android. Po zmianie katalogu skopiuj
+`app/src/main/assets/word_centers.json` do `ios/PrawkoRadar/Resources/` i ponów generowanie.
 Przed publikacją podmień adresy wyszukiwania sklepów w `docs/index.html` na zweryfikowane
-linki do produktu i sprawdź cenę w sklepach.
+linki do produktu i ponownie wygeneruj strony.
 
 ### Dane z Firestore
 
 - Testy uruchom poleceniem `python -B -m unittest discover -s scripts`.
 - W środowisku z Google Application Default Credentials i dostępem do odczytu Firestore
   zainstaluj `python -m pip install google-cloud-firestore==2.21.0` i wykonaj
-  `python scripts/public_stats.py`. Skrypt nadpisze `docs/stats.js` dopiero po odczycie danych.
-  Plik zawiera publiczny katalog, datę i zestawienia z 7 oraz 30 pełnych dni w Polsce.
-- Źródłem jest `stats_events`. Zapytanie odczytuje zdarzenia z ostatnich 30 pełnych dni
-  (płatne odczyty dokumentów), pobiera tylko `type`, `wordId` i `ts`. Liczymy każde
-  `caught` z rozpoznanym ośrodkiem. Wielu użytkowników może wykryć tę samą ofertę.
-  Dane zależą od aktywności i wersji aplikacji. Nie można z nich wywnioskować liczby
-  rezerwacji ani faktycznego momentu zwolnienia miejsca. Telemetria pochodzi z urządzeń.
-  Reguły prywatnych kolekcji pozostają bez zmian.
+  `python scripts/public_stats.py`. Bez danych użyj `--empty`. W repozytorium pozostaw
+  pusty `docs/stats.js`. Na stronie nie ma syntetycznych wyników.
+- Skrypt odczytuje zdarzenia z bieżącego dnia i 29 poprzednich dni w Polsce
+  (płatne odczyty dokumentów). Pobiera tylko `type`, `wordId`, `ts`, `gain`, `waitSeconds`.
+  Liczymy każde `caught` z rozpoznanym ośrodkiem. Wielu użytkowników może wykryć tę samą
+  ofertę. Średnia liczba dni przyspieszenia uwzględnia wyłącznie wykrycia z datą porównania.
+  Czas do pierwszego zleconego powiadomienia mierzymy od uruchomienia monitoringu na urządzeniu
+  do pierwszego własnego alertu. Sesje bez takiego zdarzenia nie wchodzą do średniej.
+  Dane zależą od aktywności, wersji aplikacji i zegara urządzenia. Nie wskazują liczby
+  rezerwacji ani momentu zwolnienia miejsca. Strona pokazuje datę ostatniej aktualizacji.
+
+### Przed wydaniem wersji mobilnej
+
+- Bezpłatny tydzień liczymy od utworzenia konta w Firebase Auth. Po reinstalacji i zmianie
+  platformy pozostaje ten sam początek. Starsze konta po upływie tygodnia nie dostają drugiej
+  próby. Każdy zakup dawnego produktu `prawkoradar_30_dni` nadal daje 30 dni. Nowe pakiety
+  można kupować jednorazowo po 14 dni. Bez kluczy RevenueCat aplikacja działa w trybie testowym.
+- W Apple Developer skonfiguruj grupę `group.io.github.lojteek.prawkoradar` dla aplikacji i
+  rozszerzenia `io.github.lojteek.prawkoradar.widget`. Odśwież profile podpisu i uruchom
+  `xcodegen generate` w katalogu iOS. Widżet odczytuje tylko ostatni stan i czas sprawdzenia.
+- Pozycje na mapie są orientacyjne, oparte o miejscowości z GeoNames (CC BY 4.0,
+  https://download.geonames.org/export/dump/PL.zip), z korektami nazw oraz punktami dla okolic
+  dwóch warszawskich oddziałów. Ośrodki w tym samym mieście mogą mieć ten sam punkt.
+  Zarys Polski pochodzi z Natural Earth przez johan/world.geo.json. Leaflet jest dołączony
+  lokalnie. Odległość mierzymy w linii prostej. Lokalizacja użytkownika nie trafia do Firebase.
+
+### Sprzedaż i panel właściciela
+
+- W `firestore.rules` skonfiguruj UID właściciela. W projekcie Firebase z obsługą Functions
+  ustaw sekret `firebase functions:secrets:set REVENUECAT_WEBHOOK_AUTH` (pełna wartość nagłówka
+  Authorization, np. Bearer i losowy sekret). Nie wpisuj sekretu do strony ani do Git.
+- W `functions/` uruchom `npm ci` oraz `npm test`. Z katalogu głównego wdroż reguły i funkcję
+  przez `firebase deploy --only firestore:rules,functions:revenueCatSales`. Skonfiguruj
+  w RevenueCat adres HTTPS zwrócony przez Firebase i identyczny nagłówek Authorization.
+- Panel `/admin/` sumuje produkcyjne zdarzenia NON_RENEWING_PURCHASE i CANCELLATION od
+  podłączenia webhooka, osobno dla każdej waluty. Ponowienie tego samego zdarzenia nie
+  zwiększa sumy. Konwersja to udział profili z zakupem wśród raportujących kont według UID.
+  Panel pokazuje ostatni zgłoszony stan, a nie aktualną obecność w czasie rzeczywistym.
 
 ### Opcjonalna publikacja przez GitHub Pages
 

@@ -27,6 +27,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Written exclusively by the authenticated RevenueCat webhook via Admin SDK.
+    match /stats_sales/{saleId} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
     match /slot_pool/{slotId} {
       // Any signed-in user may read the pool and report a slot they observed.
       allow read: if request.auth != null;

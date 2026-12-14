@@ -94,7 +94,7 @@ danymi osobowymi, funkcja ta nie ujawnia innym Twojej tożsamości.
 
 ## 6. Płatności (funkcja opcjonalna)
 
-Dostęp do monitorowania jest płatny (jednorazowo za 30 dni). Płatność
+Przez 7 dni od utworzenia konta monitoring jest bezpłatny. Potem można jednorazowo kupić 14 dni za 9,99 zł, bez automatycznego odnawiania. Płatność
 realizują **Google Play** albo **App Store** — to one przetwarzają dane
 płatnicze; my nie otrzymujemy numeru karty ani danych do faktury. Do
 potwierdzania zakupów używamy usługi **RevenueCat**, która otrzymuje
@@ -118,7 +118,11 @@ Firestore (Google Firebase) i są dostępne wyłącznie dla administratora aplik
 art. 6 ust. 1 lit. f RODO (uzasadniony interes — statystyka i rozwój usługi). Masz
 prawo sprzeciwu wobec tego przetwarzania (sekcja 9).
 
-Na stronie PrawkoRadar możemy publikować zbiorcze liczby wykryć według dnia, godziny i ośrodka. Zestawienia nie zawierają adresów e-mail, identyfikatorów kont ani dat egzaminów.
+Za zgodą użytkownika urządzenie jednorazowo ustala położenie, aby wybrać najbliższe ośrodki. PrawkoRadar nie zapisuje współrzędnych użytkownika ani nie wysyła ich do Firebase. Przybliżone położenia miejscowości pochodzą z GeoNames (CC BY 4.0). Widżet wyświetla ostatni stan radaru, w tym możliwe przyspieszenie egzaminu i czas sprawdzenia.
+
+Do obsługi rozliczeń i zestawień administrator może otrzymywać z RevenueCat identyfikator konta, sklep, produkt, datę, kwotę, walutę oraz informację o zwrocie. Statystyki mogą obejmować ostatni stan sesji, rodzaj błędu, czas do pierwszego alertu i liczbę dni przyspieszenia egzaminu.
+
+Na stronie PrawkoRadar możemy publikować zbiorcze liczby wykryć według dnia, godziny i ośrodka oraz średnie przyspieszenie i czas do pierwszego powiadomienia. Zestawienia nie zawierają adresów e-mail, identyfikatorów kont ani dat egzaminów.
 
 ## 7. Odbiorcy danych i przekazywanie poza EOG
 

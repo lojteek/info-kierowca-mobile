@@ -2,14 +2,14 @@ import Foundation
 import IKCore
 import RevenueCat
 
-/// Paid access: "20 zł za 30 dni", an App Store non-renewing subscription,
+/// Paid access: "9,99 zł za 14 dni", an App Store non-renewing subscription,
 /// verified by RevenueCat. Purchases follow the PrawkoRadar account
 /// (RevenueCat app user id = Firebase uid), so they also show up on Android.
 @MainActor
 final class Billing: ObservableObject {
     static let shared = Billing()
 
-    /// Formatted store price, e.g. "19,99 zł", once loaded.
+    /// Formatted store price, e.g. "9,99 zł", once loaded.
     @Published private(set) var price: String?
     private var package: Package?
 
@@ -27,8 +27,8 @@ final class Billing: ObservableObject {
 
     /// End of paid access from the App Store / Google Play purchases.
     static func accessUntil(_ info: CustomerInfo) -> Date? {
-        let dates = info.nonSubscriptions.filter { $0.productIdentifier == Access.productId }.map(\.purchaseDate)
-        return Access.until(purchases: dates)
+        Access.entitlement(created: Account.shared.user?.metadata.creationDate,
+                           purchases: info.nonSubscriptions.map { ($0.productIdentifier, $0.purchaseDate) })
     }
 
     func refresh() async {
@@ -58,7 +58,7 @@ final class Billing: ObservableObject {
         if let package { return package }
         let offerings = try await Purchases.shared.offerings()
         let packages = offerings.current?.availablePackages ?? []
-        guard let found = packages.first(where: { $0.storeProduct.productIdentifier == Access.productId }) ?? packages.first else {
+        guard let found = packages.first(where: { $0.storeProduct.productIdentifier == Access.productId }) else {
             throw BillingError.unavailable
         }
         package = found
@@ -66,7 +66,7 @@ final class Billing: ObservableObject {
         return found
     }
 
-    /// Buys 30 days. Returns false when the user cancelled.
+    /// Buys 14 days. Returns false when the user cancelled.
     func buy() async throws -> Bool {
         guard Self.configured, Purchases.isConfigured else { throw BillingError.notConfigured }
         let result = try await Purchases.shared.purchase(package: try await loadPackage())

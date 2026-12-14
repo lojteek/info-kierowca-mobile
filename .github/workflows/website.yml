@@ -30,6 +30,7 @@ jobs:
           workload_identity_provider: ${{ vars.RADAR_IDENTITY_PROVIDER }}
           service_account: ${{ vars.RADAR_READER }}
           project_id: ${{ vars.RADAR_PROJECT_ID }}
+      - run: python -B scripts/word_pages.py
       - run: python scripts/public_stats.py
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -98,13 +98,15 @@
       <p>Dzięki temu, gdy wielu użytkowników obserwuje ten sam ośrodek, każdy dowiaduje się o nowym terminie szybciej, mimo że jego własna aplikacja odpytuje info-kierowca.pl tylko w dozwolonym tempie. Pula <strong>nie zwiększa</strong> obciążenia info-kierowca.pl. Obsługuje ją <strong>Cloud Firestore</strong> (Google Firebase). Podstawa prawna: art. 6 ust. 1 lit. f RODO (uzasadniony interes).</p>
 
       <h2>6. Płatności <span class="pill">opcjonalne</span></h2>
-      <p>Dostęp do monitorowania jest płatny (jednorazowo za 30 dni). Płatność realizują <strong>Google Play</strong> albo <strong>App Store</strong> — to one przetwarzają dane płatnicze; my nie otrzymujemy numeru karty. Do potwierdzania zakupów używamy usługi <strong>RevenueCat</strong>, która otrzymuje anonimowy identyfikator zakupu i techniczny identyfikator urządzenia lub konta. Podstawa prawna: art. 6 ust. 1 lit. b RODO.</p>
+      <p>Przez 7 dni od utworzenia konta monitoring jest bezpłatny. Potem można jednorazowo kupić 14 dni za 9,99 zł, bez automatycznego odnawiania. Płatność realizują <strong>Google Play</strong> albo <strong>App Store</strong> — to one przetwarzają dane płatnicze; my nie otrzymujemy numeru karty. Do potwierdzania zakupów używamy usługi <strong>RevenueCat</strong>, która otrzymuje anonimowy identyfikator zakupu i techniczny identyfikator urządzenia lub konta. Podstawa prawna: art. 6 ust. 1 lit. b RODO.</p>
 
       <h2>6a. Statystyki użytkowania <span class="pill">opcjonalne</span></h2>
       <p>Gdy działają konta, przetwarzamy niewielki zestaw danych o korzystaniu z aplikacji, aby wiedzieć, jak jest używana, i rozwijać ją: identyfikator i adres e-mail konta, platformę (Android/iOS), wersję aplikacji; które ośrodki WORD obserwujesz (ich identyfikatory) i ile ich jest, kategorię i rodzaj egzaminu, czy monitoring jest włączony; liczbę złapanych terminów oraz zdarzenia (rejestracja, włączenie/wyłączenie monitoringu, złapany termin) wraz z czasem ich wystąpienia.</p>
       <p><strong>Nie zapisujemy</strong> tu numeru PKK, PESEL, loginu ani hasła. Dane trafiają do Cloud Firestore i są dostępne wyłącznie dla administratora aplikacji (reguły bezpieczeństwa dopuszczają odczyt tylko jego kontu). Podstawa prawna: art. 6 ust. 1 lit. f RODO (uzasadniony interes — statystyka i rozwój usługi). Masz prawo sprzeciwu (sekcja 9).</p>
 
-      <p>Na stronie PrawkoRadar możemy publikować zbiorcze liczby wykryć według dnia, godziny i ośrodka. Zestawienia nie zawierają adresów e-mail, identyfikatorów kont ani dat egzaminów.</p>
+      <p>Za zgodą użytkownika urządzenie jednorazowo ustala położenie, aby wybrać najbliższe ośrodki. PrawkoRadar nie zapisuje współrzędnych użytkownika ani nie wysyła ich do Firebase. Przybliżone położenia miejscowości pochodzą z GeoNames (CC BY 4.0). Widżet wyświetla ostatni stan radaru, w tym możliwe przyspieszenie egzaminu i czas sprawdzenia.</p>
+      <p>Do obsługi rozliczeń i zestawień administrator może otrzymywać z RevenueCat identyfikator konta, sklep, produkt, datę, kwotę, walutę oraz informację o zwrocie. Statystyki mogą obejmować ostatni stan sesji, rodzaj błędu, czas do pierwszego alertu i liczbę dni przyspieszenia egzaminu.</p>
+      <p>Na stronie PrawkoRadar możemy publikować zbiorcze liczby wykryć według dnia, godziny i ośrodka oraz średnie przyspieszenie i czas do pierwszego powiadomienia. Zestawienia nie zawierają adresów e-mail, identyfikatorów kont ani dat egzaminów.</p>
 
       <h2>7. Odbiorcy danych i przekazywanie poza EOG</h2>
       <table>

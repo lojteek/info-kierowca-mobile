@@ -11,7 +11,9 @@
     <link rel="icon" href="brand/favicon.svg" />
     <link rel="stylesheet" href="assets/fonts.css" />
     <link rel="stylesheet" href="site.css" />
+    <script defer src="map/centers.js"></script>
     <script defer src="stats.js"></script>
+    <script defer src="charts.js"></script>
     <script defer src="site.js"></script>
   </head>
   <body id="start">
@@ -47,7 +49,7 @@
               >
             </div>
             <div class="note">
-              <img src="assets/shield-check.svg" alt="" />Bez subskrypcji i automatycznego odnawiania
+              <img src="assets/shield-check.svg" alt="" />7 dni za darmo · potem 9,99 zł za 14 dni
             </div>
           </div>
           <div
@@ -92,15 +94,14 @@
                 <div class="tabs">
                   <span><img src="assets/radar.svg" alt="" />Radar</span
                   ><span><img src="assets/calendar-days.svg" alt="" />Terminy</span
-                  ><span><img src="assets/circle-user-round.svg" alt="" />Konto</span
-                  ><span><img src="assets/settings.svg" alt="" />Ustawienia</span>
+                  ><span><img src="assets/circle-user-round.svg" alt="" />Profil</span>
                 </div>
               </div>
             </div>
             <div class="push">
               <img src="brand/icon-192.png" alt="" />
               <div>
-                <small>teraz</small><b>PrawkoRadar</b><strong>Wcześniejszy termin!</strong>WORD Warszawa
+                <small>teraz</small><b>PrawkoRadar</b><strong>12 dni wcześniej!</strong>WORD Warszawa
                 Bemowo<br />18 lipca, 10:20 · Kat. B
               </div>
             </div>
@@ -162,20 +163,28 @@
           </div>
           <input type="search" id="find" placeholder="Wpisz miasto lub ośrodek" aria-label="Szukaj ośrodka" />
         </div>
+        <div class="geo">
+          <button id="locate">◎ Znajdź 3 najbliższe</button><span id="near" role="status"></span>
+        </div>
+        <iframe class="map" src="map/" loading="lazy" title="Mapa ośrodków WORD"></iframe>
+        <p class="caption">
+          Położenie i odległości są orientacyjne, według miejscowości. Dane ©
+          <a href="https://www.geonames.org/">GeoNames</a> · CC BY 4.0.
+        </p>
         <ul id="centers"></ul>
-        <button id="more"></button>
+        <button id="more"></button> · <a href="word/">Katalog WORD</a>
       </section>
       <section class="tint" id="cennik">
         <div class="wrap block two">
           <div>
-            <h2>30 dni monitoringu</h2>
+            <h2>7 dni za darmo</h2>
             <p>
-              Jedna płatność, bez automatycznego przedłużania. Przed zakupem możesz obejrzeć aplikację w
-              trybie demonstracyjnym.
+              Pierwszy tydzień od utworzenia konta jest bezpłatny. Potem sam decydujesz, czy kupić 14 dni
+              monitoringu. Bez automatycznego odnawiania.
             </p>
           </div>
           <div>
-            <strong>ok. 20 zł</strong>
+            <strong>9,99 zł za 14 dni</strong>
             <p>Dokładną cenę zobaczysz w swoim sklepie przed zakupem. Opłatę za egzamin wnosisz osobno.</p>
           </div>
         </div>

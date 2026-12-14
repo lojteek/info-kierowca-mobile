@@ -105,6 +105,7 @@ final class Account: ObservableObject {
 
     func signOut() async {
         guard Self.configured else { return }
+        if AppModel.shared.state.monitoring { AppModel.shared.stopMonitoring() }
         try? Auth.auth().signOut()
         GIDSignIn.sharedInstance.signOut()
         await Billing.shared.signedOut()

@@ -37,11 +37,18 @@ import java.util.Date
 import java.util.Locale
 
 class App : Application() {
+    private val widgetListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key in setOf("outcome", "last_check_at", "monitoring_enabled", "hits", "access_until", "config")) {
+            RadarWidget.refresh(this)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         Notifications.createChannels(this)
         Account.init(this)
         Billing.init(this)
+        Store(this).prefs.registerOnSharedPreferenceChangeListener(widgetListener)
         // Initialise WebView's cookie store on the UI thread before any background use.
         CookieManager.getInstance().setAcceptCookie(true)
     }
@@ -427,14 +434,14 @@ object Ui {
     }
 
     /** Screen title bar: optional back arrow, title, optional trailing view. */
-    fun topBar(activity: Activity, title: String, subtitle: String? = null, back: Boolean = false, trailing: View? = null): LinearLayout =
+    fun topBar(activity: Activity, title: String, subtitle: String? = null, back: Boolean = false, trailing: View? = null, onBack: (() -> Unit)? = null): LinearLayout =
         row(activity).apply {
             setPadding(dp(activity, if (back) 8 else 20), dp(activity, 14), dp(activity, 12), dp(activity, 6))
             if (back) {
                 val b = FrameLayout(activity).apply {
                     addView(icon(activity, R.drawable.ic_back, palette(activity).text, 24), FrameLayout.LayoutParams(dp(activity, 24), dp(activity, 24), Gravity.CENTER))
                     background = rounded(0, dp(activity, 22).toFloat())
-                    clickable(this, dp(activity, 22).toFloat()) { activity.finish() }
+                    clickable(this, dp(activity, 22).toFloat()) { onBack?.invoke() ?: activity.finish() }
                 }
                 addView(b, LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44)).apply { rightMargin = dp(activity, 4) })
             }
