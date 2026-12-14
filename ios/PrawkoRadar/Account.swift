@@ -27,8 +27,13 @@ final class Account: ObservableObject {
     private init() {
         guard Self.configured else { return }
         user = Auth.auth().currentUser
-        listener = Auth.auth().addStateDidChangeListener { [weak self] _, user in
-            Task { @MainActor in self?.user = user }
+        AppModel.shared.bindAccount(user?.uid, restoring: true)
+        listener = Auth.auth().addStateDidChangeListener { [weak self] auth, _ in
+            Task { @MainActor in
+                let current = auth.currentUser
+                AppModel.shared.bindAccount(current?.uid)
+                self?.user = current
+            }
         }
     }
 
@@ -103,10 +108,12 @@ final class Account: ObservableObject {
 
     // MARK: Sign out, delete
 
-    func signOut() async {
+    func signOut() async throws {
         guard Self.configured else { return }
         if AppModel.shared.state.monitoring { AppModel.shared.stopMonitoring() }
-        try? Auth.auth().signOut()
+        try Auth.auth().signOut()
+        AppModel.shared.bindAccount(nil)
+        user = nil
         GIDSignIn.sharedInstance.signOut()
         await Billing.shared.signedOut()
     }
@@ -120,6 +127,8 @@ final class Account: ObservableObject {
             try await Auth.auth().revokeToken(withAuthorizationCode: code)
         }
         try await user.delete()
+        AppModel.shared.bindAccount(nil)
+        self.user = nil
         GIDSignIn.sharedInstance.signOut()
         await Billing.shared.signedOut()
     }

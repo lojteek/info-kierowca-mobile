@@ -50,7 +50,8 @@ final class Billing: ObservableObject {
     }
 
     private func save(_ info: CustomerInfo) {
-        guard !AppModel.shared.isDemo else { return }
+        guard !AppModel.shared.isDemo,
+              !Account.configured || Account.shared.user?.uid == Purchases.shared.appUserID else { return }
         AppModel.shared.state.accessUntil = Self.accessUntil(info)
     }
 

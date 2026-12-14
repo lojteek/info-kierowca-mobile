@@ -8,6 +8,41 @@ final class IKCoreTests: XCTestCase {
         searchStartDate: LocalDay(year: 2026, month: 8, day: 20)
     )
 
+    func testRepeatedLargeSnapshotDoesNotCountAsNew() {
+        let slots = (0..<25).map { minute in
+            Slot(wordId: 26, wordName: "WORD TEST", examType: .theoretical,
+                 dateTime: SlotDateTime(day: LocalDay(year: 2026, month: 8, day: 24), hour: 10, minute: minute),
+                 places: 1, examId: nil)
+        }
+        var previous = Set<String>()
+        XCTAssertEqual(CaughtSlot.newDetections(slots + slots, previous: &previous).count, 25)
+        XCTAssertEqual(CaughtSlot.record([], found: slots, now: Date()).count, 20)
+        XCTAssertEqual(CaughtSlot.newDetections(slots, previous: &previous).count, 0)
+        XCTAssertEqual(CaughtSlot.newDetections(slots, previous: &previous).count, 0)
+        XCTAssertEqual(CaughtSlot.newDetections([], previous: &previous).count, 0)
+        XCTAssertEqual(CaughtSlot.newDetections([slots[0]], previous: &previous).count, 1)
+    }
+
+    func testExplicitZeroPlacesAreExcludedFromSearchAndPool() throws {
+        let today = LocalDay(year: 2026, month: 8, day: 19)
+        let data = Data("""
+        {"examCollectionForDay":[{"examCollections":[
+          {"examType":"Theoretical","theoryDateTime":"2026-08-24T11:00:00","placeTheoryAmount":0},
+          {"examType":"Theoretical","theoryDateTime":"2026-08-24T11:30:00","placeTheoryAmount":-1},
+          {"examType":"Theoretical","theoryDateTime":"2026-08-24T12:00:00","placeTheoryAmount":1}
+        ]}]}
+        """.utf8)
+        let hits = try Search.parse(data, config: config, lower: today)
+        XCTAssertEqual(hits.count, 1)
+        let valid = try XCTUnwrap(hits.first)
+        XCTAssertEqual(valid.places, 1)
+        let unavailable = Slot(wordId: 26, wordName: "WORD TEST", examType: .theoretical,
+                               dateTime: valid.dateTime, places: 0, examId: nil)
+        let now = Date()
+        let input = [unavailable, valid].map { PooledSlot(slot: $0, category: 5, lastSeen: now) }
+        XCTAssertEqual(SharedPool.freshSlots(input, config: config, today: today, now: now, freshness: 60), [valid])
+    }
+
     func testCaughtSlotsKeepFirstSightingAndLimit() {
         let a = Slot(wordId: 26, wordName: "WORD Warszawa M/E Bemowo", examType: .practice,
                      dateTime: SlotDateTime(day: LocalDay(year: 2027, month: 1, day: 5), hour: 10, minute: 20), places: 1, examId: nil)

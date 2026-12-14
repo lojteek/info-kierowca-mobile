@@ -48,6 +48,7 @@ public enum Search {
               let dt = SlotDateTime(api: dtString) else { return nil }
         guard dt.day >= lower, dt.hour >= config.earliestHour, dt.hour < config.latestHour else { return nil }
         let places = (exam[type.placesField] as? NSNumber)?.intValue
+        if let places, places <= 0 { return nil }
         var id: String?
         if let v = exam[type.idField], !(v is NSNull) { id = "\(v)" }
         return Slot(wordId: wordId, wordName: wordName, examType: type, dateTime: dt, places: places, examId: id)

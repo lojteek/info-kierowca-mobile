@@ -8,6 +8,7 @@ struct AccountTab: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var account = Account.shared
     @State private var confirmDelete = false
+    @State private var confirmSignOut = false
     @State private var showSettings = AppModel.shared.initialScreen == "ustawienia"
     @State private var error: String?
 
@@ -24,6 +25,17 @@ struct AccountTab: View {
             AccessCard(compact: false)
             infoKierowcaCard
             AutoLoginCard()
+        }
+        .alert("Wylogować się?", isPresented: $confirmSignOut) {
+            Button("Wyloguj", role: .destructive) {
+                Task {
+                    do { try await Account.shared.signOut() }
+                    catch { self.error = Account.message(error) }
+                }
+            }
+            Button("Anuluj", role: .cancel) {}
+        } message: {
+            Text("Zatrzymamy radar i usuniemy z telefonu sesję, zapisany login, PKK, ustawienia i historię. Twój dostęp pozostanie na koncie.")
         }
         .alert("Usunąć konto PrawkoRadar?", isPresented: $confirmDelete) {
             Button("Usuń konto", role: .destructive) { Task { await delete() } }
@@ -54,7 +66,7 @@ struct AccountTab: View {
             }
             if account.user != nil && !model.isDemo {
                 HStack(spacing: 10) {
-                    Button { Task { await Account.shared.signOut() } } label: {
+                    Button { confirmSignOut = true } label: {
                         Label("Wyloguj", systemImage: "rectangle.portrait.and.arrow.right").secondaryButton()
                     }
                     .buttonStyle(PressableStyle())
@@ -114,7 +126,6 @@ struct AccountTab: View {
     private func delete() async {
         do {
             try await Account.shared.delete()
-            model.state.onboarded = nil
         } catch {
             self.error = Account.message(error)
         }

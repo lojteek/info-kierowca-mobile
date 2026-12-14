@@ -32,6 +32,9 @@ struct PersistedState: Codable {
     var monitoring = false
     var sessionCapturedAt: Date?
     var lastCheckAt: Date?
+    var lastSuccessAt: Date?
+    var previousMatches: Set<String>?
+    var ownerID: String?
     var nextCheckAt: Date?
     var outcome: Outcome?
     var message = ""
@@ -87,6 +90,10 @@ final class AppModel: ObservableObject {
 
     @Published var state: PersistedState { didSet { save() } }
     private var poolListener: ListenerRegistration?
+    private var revision = 0
+    private var poolVersion = 0
+    private var ownerVersion = 0
+    @Published private(set) var clearingAccount = false
     @Published var sheet: Sheet?
     @Published var tab: String = "monitoring" { didSet { if !isDemo { state.tab = tab } } }
     @Published private(set) var checking = false
@@ -119,6 +126,38 @@ final class AppModel: ObservableObject {
         case "ustawienia": tab = "konto"
         case "login": sheet = .login(auto: false)
         default: tab = state.tab == "ustawienia" ? "konto" : state.tab ?? "monitoring"
+        }
+    }
+
+    /// Only a still-signed-in installation can adopt settings written by an older version.
+    func bindAccount(_ uid: String?, restoring: Bool = false) {
+        guard !isDemo else { return }
+        if restoring, let uid, state.ownerID == nil {
+            state.ownerID = uid
+            return
+        }
+        if state.ownerID == uid && (uid != nil || !restoring) { return }
+        revision += 1
+        ownerVersion += 1
+        let version = ownerVersion
+        clearingAccount = true
+        stopPool()
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskId)
+        Notifier.cancel(Notifier.slotId, Notifier.poolId, Notifier.authId, Notifier.sessionId, Notifier.limitId)
+        sheet = nil
+        screenOverride = nil
+        hasSession = false
+        Keychain.delete()
+        CookieJar.invalidate()
+        var clean = PersistedState()
+        clean.ownerID = uid
+        state = clean
+        tab = "monitoring"
+        Task {
+            await CookieJar.clearAccountData()
+            guard version == ownerVersion else { return }
+            clearingAccount = false
+            if isActive { sceneBecameActive() }
         }
     }
 
@@ -160,9 +199,27 @@ final class AppModel: ObservableObject {
     func editConfig(_ change: (inout MonitorConfig) -> Void) {
         var c = state.config ?? Self.emptyConfig
         change(&c)
-        state.config = c
-        state.lastNotifiedSignature = ""
-        state.rateLimitNotified = 0
+        guard c != state.config else { return }
+        revision += 1
+        var updated = state
+        if c.category != state.config?.category || c.profileNumber != state.config?.profileNumber {
+            updated.caught = []
+            updated.previousMatches = []
+        }
+        updated.config = c
+        updated.lastNotifiedSignature = ""
+        updated.poolNotified = []
+        updated.rateLimitNotified = 0
+        updated.lastCheckAt = nil
+        updated.lastSuccessAt = nil
+        updated.hits = []
+        updated.message = ""
+        updated.outcome = nil
+        state = updated
+        if !isDemo {
+            Notifier.cancel(Notifier.slotId, Notifier.poolId)
+            if state.monitoring { startPool() }
+        }
     }
 
     static var emptyConfig: MonitorConfig {
@@ -170,9 +227,13 @@ final class AppModel: ObservableObject {
                       currentSlotDate: nil, searchStartDate: nil)
     }
 
-    var bestSlot: Slot? { state.hits.first { $0.isBetter(than: state.config?.currentSlotDate) } }
+    var confirmed: Bool { state.outcome == .slotFound || state.outcome == .noSlot }
+    var available: [Slot] { confirmed ? state.hits.filter { ($0.places ?? 1) > 0 } : [] }
+    var bestSlot: Slot? { available.first { $0.isBetter(than: state.config?.currentSlotDate) } }
 
     func enableDemo() {
+        revision += 1
+        stopPool()
         isDemo = true
         state = Self.demoState()
         hasSession = true
@@ -180,6 +241,7 @@ final class AppModel: ObservableObject {
     }
 
     func disableDemo() {
+        revision += 1
         isDemo = false
         if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
            let decoded = try? JSONDecoder().decode(PersistedState.self, from: data) {
@@ -187,6 +249,8 @@ final class AppModel: ObservableObject {
         } else {
             state = PersistedState()
         }
+        if Account.configured { bindAccount(Account.shared.user?.uid) }
+        if state.monitoring { startPool() }
         Task {
             hasSession = await CookieJar.hasSession()
             notificationsAllowed = await Notifier.isAuthorized()
@@ -235,16 +299,23 @@ final class AppModel: ObservableObject {
 
     func sceneBecameActive() {
         isActive = true
-        if isDemo { return }
+        if isDemo || clearingAccount { return }
         if Account.configured {
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
             Stats.register(appVersion: version)
             Stats.profile(state.config, monitoring: state.monitoring)
         }
+        let owner = ownerVersion
         Task {
             await CookieJar.repairCookies()
-            hasSession = await CookieJar.hasSession()
-            notificationsAllowed = await Notifier.isAuthorized()
+            let present = await CookieJar.hasSession()
+            guard owner == ownerVersion else { return }
+            hasSession = present
+            let allowed = await Notifier.isAuthorized()
+            guard owner == ownerVersion else { return }
+            let changed = notificationsAllowed != allowed
+            notificationsAllowed = allowed
+            if state.monitoring && (poolListener == nil || changed) { startPool() }
         }
         startTimer()
         tick()
@@ -286,24 +357,38 @@ final class AppModel: ObservableObject {
         Stats.profile(state.config, monitoring: true)
         Stats.event("monitoring_on")
         startPool()
+        let owner = ownerVersion
         Task {
-            notificationsAllowed = await Notifier.requestAuthorization()
+            let allowed = await Notifier.requestAuthorization()
+            guard owner == ownerVersion, state.monitoring else { return }
+            notificationsAllowed = allowed
             await checkNow()
         }
         if let captured = state.sessionCapturedAt { Notifier.scheduleSessionReminder(capturedAt: captured) }
     }
 
     private func startPool() {
-        poolListener?.remove()
-        guard let config = state.config else { return }
+        stopPool()
+        guard !isDemo, state.monitoring, hasAccess, let config = state.config, config.problems().isEmpty else { return }
+        let version = poolVersion
         poolListener = Pool.listen(config) { [weak self] slots in
-            Task { @MainActor in self?.onPoolSlots(slots) }
+            Task { @MainActor in
+                guard let self, self.poolVersion == version else { return }
+                self.onPoolSlots(slots)
+            }
         }
+    }
+
+    private func stopPool() {
+        poolVersion += 1
+        poolListener?.remove()
+        poolListener = nil
     }
 
     /// A pooled (unverified) earlier slot from another user: notify once per slot.
     private func onPoolSlots(_ slots: [Slot]) {
-        guard state.monitoring, let config = state.config else { return }
+        guard state.monitoring, notificationsAllowed, hasAccess, state.outcome?.needsLogin != true,
+              let config = state.config else { return }
         let better = slots.filter { $0.isBetter(than: config.currentSlotDate) }
         guard !better.isEmpty else { return }
         var notified = state.poolNotified ?? []
@@ -317,6 +402,7 @@ final class AppModel: ObservableObject {
     }
 
     func stopMonitoring() {
+        revision += 1
         state.monitoring = false
         state.nextCheckAt = nil
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskId)
@@ -325,8 +411,7 @@ final class AppModel: ObservableObject {
         if isDemo { return }
         Stats.event("monitoring_off")
         Stats.profile(state.config, monitoring: false)
-        poolListener?.remove()
-        poolListener = nil
+        stopPool()
     }
 
     /// iOS decides when this actually runs: usually every 15 min to a few hours.
@@ -357,7 +442,7 @@ final class AppModel: ObservableObject {
         state.sessionCapturedAt = Date()
         state.authNotified = false
         hasSession = true
-        if state.outcome?.needsLogin == true { state.outcome = nil }
+        if state.outcome?.needsLogin == true { state.outcome = nil; state.message = "" }
         Stats.status("CONNECTED")
         log("Zalogowano")
         Notifier.cancel(Notifier.authId)
@@ -368,7 +453,7 @@ final class AppModel: ObservableObject {
             if var config = state.config {
                 config.profileNumber = profile.pkkNumber
                 config.category = state.prefillCategory ?? config.category
-                state.config = config
+                editConfig { $0 = config }
             }
             log("Pobrano numer PKK z konta (kat. \(profile.categoryName))")
         }
@@ -377,6 +462,11 @@ final class AppModel: ObservableObject {
     }
 
     func logout() async {
+        revision += 1
+        state.hits = []
+        state.outcome = .noSession
+        state.message = ""
+        Notifier.cancel(Notifier.slotId, Notifier.poolId)
         await CookieJar.clearSession()
         state.sessionCapturedAt = nil
         hasSession = false
@@ -390,20 +480,26 @@ final class AppModel: ObservableObject {
     /// booking, notify. A port of the desktop app's run_check().
     @discardableResult
     func checkNow() async -> Outcome? {
-        guard !checking else { return nil }
+        guard !checking, !clearingAccount, isDemo || !Account.configured || Account.shared.user != nil else { return nil }
+        let currentRevision = revision
+        let owner = ownerVersion
         if isDemo {
             checking = true
             try? await Task.sleep(nanoseconds: 900_000_000)
             checking = false
+            guard currentRevision == revision else { return nil }
             state.lastCheckAt = Date()
             state.nextCheckAt = Date().addingTimeInterval(TimeInterval(Api.defaultPollInterval))
             return state.outcome
         }
         checking = true
         // Its own task: a pull-to-refresh or a closed sheet must not cancel requests halfway.
-        let outcome = await Task { await self.runCheck() }.value
-        checking = false
-        hasSession = await CookieJar.hasSession()
+        defer { checking = false }
+        let result = await Task { await self.runCheck(version: currentRevision, owner: owner) }.value
+        guard currentRevision == revision, let outcome = result else { return nil }
+        let present = await CookieJar.hasSession()
+        guard currentRevision == revision else { return nil }
+        hasSession = present
         let interval = TimeInterval(state.config?.effectivePollInterval ?? Api.defaultPollInterval)
         var next = Date().addingTimeInterval(interval)
         if state.rateLimitUntil > next.timeIntervalSince1970 { next = Date(timeIntervalSince1970: state.rateLimitUntil + 2) }
@@ -434,6 +530,12 @@ final class AppModel: ObservableObject {
 
     private func finish(_ outcome: Outcome, _ message: String = "") -> Outcome {
         state.lastCheckAt = Date()
+        if outcome == .noSlot || outcome == .slotFound {
+            state.lastSuccessAt = state.lastCheckAt
+        } else {
+            state.hits = []
+            Notifier.cancel(Notifier.slotId, Notifier.poolId)
+        }
         if state.outcome != outcome { Stats.status(outcome.rawValue) }
         state.outcome = outcome
         state.message = message
@@ -447,9 +549,13 @@ final class AppModel: ObservableObject {
         return f.string(from: Date(timeIntervalSince1970: seconds))
     }
 
-    private func runCheck() async -> Outcome {
+    private func runCheck(version: Int, owner: Int) async -> Outcome? {
+        let authorized = await Notifier.isAuthorized()
+        guard version == revision else { return nil }
+        notificationsAllowed = authorized
         if !hasAccess {
             await Billing.shared.refresh()
+            guard version == revision else { return nil }
             if !hasAccess {
                 if state.monitoring {
                     stopMonitoring()
@@ -462,10 +568,13 @@ final class AppModel: ObservableObject {
             return finish(.setupIncomplete, state.config?.problems().joined(separator: "; ") ?? "")
         }
         await CookieJar.repairCookies()
-        guard await CookieJar.hasSession() else { return finish(.noSession) }
+        let present = await CookieJar.hasSession()
+        guard version == revision else { return nil }
+        guard present else { return finish(.noSession) }
 
         // 1. Keep the session alive (renews the short-lived access token).
         let refresh = await HTTP.request(Api.refreshURL)
+        guard version == revision else { return nil }
         switch refresh.status {
         case nil: return finish(.networkError, "odświeżenie sesji: \(refresh.text.prefix(140))")
         case 200, 204: break
@@ -486,6 +595,12 @@ final class AppModel: ObservableObject {
         let today = LocalDay.today()
         let request = Search.buildRequest(config: config, today: today, allCenterIds: Catalog.centers.map(\.id))
         let result = await HTTP.request(request.url, method: "POST", body: request.bodyData)
+        guard version == revision else {
+            if owner == ownerVersion && result.status == 200 && !isDemo {
+                state.searchTimes = SearchQuota.record(state.searchTimes, now: now)
+            }
+            return nil
+        }
         switch result.status {
         case nil: return finish(.networkError, "wyszukiwanie: \(result.text.prefix(140))")
         case 401, 403, 500: return finish(.authExpired, "wyszukiwanie: HTTP \(result.status!)")
@@ -513,16 +628,24 @@ final class AppModel: ObservableObject {
         Pool.publish(slots, category: config.category)
 
         let better = slots.filter { $0.isBetter(than: config.currentSlotDate) }
+        var previous = state.previousMatches ?? Set((state.caught ?? []).map(\.slot.signature))
+        let detected = CaughtSlot.newDetections(better, previous: &previous)
+        state.previousMatches = previous
         guard let best = better.first else {
             state.lastNotifiedSignature = ""
+            Notifier.cancel(Notifier.slotId, Notifier.poolId)
             return finish(.noSlot, slots.isEmpty ? "" : "\(slots.count) pasujących, ale nie wcześniej niż obecny termin")
         }
-        let knownBefore = Set((state.caught ?? []).map(\.slot.signature))
         state.caught = CaughtSlot.record(state.caught ?? [], found: better, now: Date())
-        Stats.caught(better.filter { !knownBefore.contains($0.signature) }, current: config.currentSlotDate)
-        if best.signature != state.lastNotifiedSignature {
+        Stats.caught(detected, current: config.currentSlotDate)
+        if best.signature != state.lastNotifiedSignature && authorized {
+            let sent = await Notifier.slotFound(best: best, all: better, current: config.currentSlotDate)
+            guard version == revision else {
+                Notifier.cancel(Notifier.slotId)
+                return nil
+            }
+            guard sent else { return finish(.slotFound, best.describe) }
             state.lastNotifiedSignature = best.signature
-            Notifier.slotFound(best: best, all: better, current: state.config?.currentSlotDate)
             if state.monitoring, notificationsAllowed, let start = state.awaitingAlertSince {
                 state.awaitingAlertSince = nil
                 Stats.event("first_alert", slot: best, waitSeconds: Int(Date().timeIntervalSince(start)))

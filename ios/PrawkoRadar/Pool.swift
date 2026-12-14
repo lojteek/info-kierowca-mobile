@@ -22,7 +22,7 @@ enum Pool {
     /// Publishes what this device just observed. Best-effort; failures are ignored.
     static func publish(_ slots: [Slot], category: Int) {
         guard let db else { return }
-        let now = Date().timeIntervalSince1970 * 1000
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
         for slot in slots {
             let data: [String: Any] = [
                 "wordId": slot.wordId,
@@ -33,7 +33,9 @@ enum Pool {
                 "places": slot.places as Any,
                 "lastSeen": now,
             ]
-            db.collection(Api.poolCollection).document(SharedPool.docId(slot, category: category)).setData(data)
+            db.collection(Api.poolCollection).document(SharedPool.docId(slot, category: category)).setData(data) { error in
+                if error != nil { NSLog("PrawkoRadar: nie udało się zapisać terminu we wspólnej puli") }
+            }
         }
     }
 

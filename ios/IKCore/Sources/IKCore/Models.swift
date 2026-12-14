@@ -242,6 +242,14 @@ public struct CaughtSlot: Codable, Hashable, Identifiable {
 
     public static let limit = 20
 
+    /// A failed check must not replace this snapshot. Only the displayed history is capped.
+    public static func newDetections(_ matches: [Slot], previous: inout Set<String>) -> [Slot] {
+        var current = Set<String>()
+        let new = matches.filter { current.insert($0.signature).inserted && !previous.contains($0.signature) }
+        previous = current
+        return new
+    }
+
     /// Adds slots not caught before (newest first) and keeps the most recent `limit`.
     public static func record(_ history: [CaughtSlot], found: [Slot], now: Date) -> [CaughtSlot] {
         var known = Set(history.map(\.slot.signature))

@@ -182,6 +182,7 @@ struct LoginView: View {
             return
         }
         let profiles = await PkkFetcher.fetchAll()
+        guard !Task.isCancelled, !web.isClosed, !model.clearingAccount else { return }
         finished = true
         web.isClosed = true
         model.onLoginSuccess(profiles: profiles)

@@ -9,7 +9,9 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if model.screenOverride == "auth" || (Account.configured && account.user == nil && !model.isDemo) {
+            if model.clearingAccount {
+                ProgressView("Przygotowuję konto…")
+            } else if model.screenOverride == "auth" || (Account.configured && account.user == nil && !model.isDemo) {
                 AuthView()
             } else if model.screenOverride == "setup" || (!model.isOnboarded && !model.isDemo) {
                 OnboardingView(startStep: model.screenOverride == "setup" ? 1 : 0)
@@ -915,13 +917,18 @@ private struct CheckedLine: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            let hits = model.state.hits
+            let hits = model.available
             let centers = Set(hits.map(\.wordId)).count
             let found = hits.isEmpty ? "Brak wolnych terminów" : "\(SlotText.slots(hits.count)) w \(SlotText.inCenters(centers))"
             let checked = model.state.lastCheckAt.map { " · sprawdzono \(SlotText.ago($0, now: context.date))" } ?? ""
             HStack(spacing: 8) {
-                Circle().fill(model.state.monitoring ? Theme.green : Theme.slateLight).frame(width: 8, height: 8)
-                Text(found + checked).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
+                Circle().fill(model.state.monitoring && model.confirmed ? Theme.green : Theme.slateLight).frame(width: 8, height: 8)
+                if model.confirmed {
+                    Text(found + checked).font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    Text(model.state.outcome?.label ?? "Czekam na sprawdzenie")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
             }
             .padding(.horizontal, 4)
             .padding(.top, -6)
@@ -937,7 +944,7 @@ private struct NoBestCard: View {
             Label("Najbliższy wolny termin", systemImage: "scope")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Text(model.state.monitoring ? "Jeszcze nic" : "Radar stoi")
+            Text(!model.state.monitoring ? "Radar stoi" : (model.confirmed ? "Jeszcze nic" : "Brak aktualnych danych"))
                 .font(.system(size: 34, weight: .heavy, design: .rounded))
             Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !model.state.monitoring {
@@ -951,6 +958,12 @@ private struct NoBestCard: View {
 
     private var detail: String {
         if !model.state.monitoring { return "Włącz radar, a dam znać o wcześniejszym terminie." }
+        if !model.confirmed {
+            if let date = model.state.lastSuccessAt {
+                return "Ostatnie udane sprawdzenie: " + date.formatted(date: .abbreviated, time: .shortened)
+            }
+            return "Czekam na pierwsze udane sprawdzenie z tymi ustawieniami."
+        }
         if let current = model.state.config?.currentSlotDate {
             return "Szukam terminu przed \(current.display). Gdy go złapię, dostaniesz powiadomienie."
         }
@@ -1079,7 +1092,7 @@ private struct CaughtSection: View {
 
     var body: some View {
         let caught = model.state.caught ?? []
-        let available = Set(model.state.hits.map(\.signature))
+        let available = Set(model.available.map(\.signature))
         let freeCount = caught.filter { available.contains($0.slot.signature) }.count
         let centers = Set(caught.map { $0.slot.wordId }).count
         VStack(alignment: .leading, spacing: 10) {
@@ -1127,7 +1140,7 @@ private struct AvailableSection: View {
 
     var body: some View {
         let best = model.bestSlot?.signature
-        let remaining = model.state.hits.filter { $0.signature != best }
+        let remaining = model.available.filter { $0.signature != best }
         let hits = Array(remaining.prefix(20))
         if !hits.isEmpty {
             VStack(alignment: .leading, spacing: 10) {

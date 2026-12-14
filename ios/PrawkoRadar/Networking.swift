@@ -7,6 +7,14 @@ import WebKit
 /// is the poller's session, and token refreshes made here keep the browser logged in.
 @MainActor
 enum CookieJar {
+    private(set) static var generation = 0
+
+    static func invalidate() { generation += 1 }
+
+    static func clearAccountData() async {
+        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
+
     static var store: WKHTTPCookieStore { WKWebsiteDataStore.default().httpCookieStore }
 
     private static func domainMatches(_ cookie: HTTPCookie, host: String) -> Bool {
@@ -43,6 +51,7 @@ enum CookieJar {
     }
 
     static func accept(_ response: HTTPURLResponse, for url: URL) async {
+        let current = generation
         // Only ever accept cookies from info-kierowca.pl itself.
         guard Api.isOwnHost(response.url?.host ?? url.host),
               let fields = response.allHeaderFields as? [String: String] else { return }
@@ -62,6 +71,7 @@ enum CookieJar {
                 props[.domain] = browserCookie.domain
                 props[.path] = browserCookie.path
             }
+            guard current == generation else { return }
             if let cookie = HTTPCookie(properties: props) { await store.setCookie(cookie) }
         }
     }
@@ -70,6 +80,7 @@ enum CookieJar {
     /// API path only: keeps one cookie per name (the one expiring last, i.e. the newest),
     /// for the whole site.
     static func repairCookies() async {
+        let current = generation
         let all = await store.allCookies().filter { domainMatches($0, host: "info-kierowca.pl") }
         for (_, group) in Dictionary(grouping: all, by: \.name) where group.contains(where: { $0.path.hasPrefix("/bknd") }) {
             let newest = group.max { ($0.expiresDate ?? .distantPast, $0.path.count) < ($1.expiresDate ?? .distantPast, $1.path.count) }!
@@ -78,12 +89,14 @@ enum CookieJar {
             var props = newest.properties ?? [:]
             props[.path] = "/"
             props[.domain] = root.domain
+            guard current == generation else { return }
             if let cookie = HTTPCookie(properties: props) { await store.setCookie(cookie) }
         }
     }
 
     /// Logs out locally: forgets info-kierowca.pl cookies, keeps other sites' cookies.
     static func clearSession() async {
+        invalidate()
         for c in await store.allCookies() where domainMatches(c, host: "info-kierowca.pl") {
             await store.deleteCookie(c)
         }
@@ -121,6 +134,7 @@ enum HTTP {
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
     static func request(_ url: URL, method: String = "GET", body: Data? = nil) async -> HTTPResult {
+        let generation = CookieJar.generation
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.httpShouldHandleCookies = false
@@ -130,6 +144,7 @@ enum HTTP {
         req.setValue(Api.reservationURL.absoluteString, forHTTPHeaderField: "Referer")
         req.setValue(Api.base, forHTTPHeaderField: "Origin")
         let cookies = await CookieJar.cookies(for: url)
+        guard generation == CookieJar.generation else { return HTTPResult(status: nil, data: Data(), response: nil) }
         if let header = HTTPCookie.requestHeaderFields(with: cookies)["Cookie"] {
             req.setValue(header, forHTTPHeaderField: "Cookie")
         }
@@ -140,6 +155,7 @@ enum HTTP {
         do {
             let (data, response) = try await session.data(for: req, delegate: NoRedirects())
             guard let http = response as? HTTPURLResponse else { return HTTPResult(status: nil, data: data, response: nil) }
+            guard generation == CookieJar.generation else { return HTTPResult(status: nil, data: Data(), response: nil) }
             await CookieJar.accept(http, for: url)
             return HTTPResult(status: http.statusCode, data: data, response: http)
         } catch {

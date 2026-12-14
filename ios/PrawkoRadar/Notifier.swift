@@ -29,12 +29,20 @@ enum Notifier {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 
-    static func slotFound(best: Slot, all: [Slot], current: LocalDay?) {
+    static func slotFound(best: Slot, all: [Slot], current: LocalDay?) async -> Bool {
         let title = best.gain(current).map { Access.daysLabel($0) + " wcześniej" } ?? "Wolny termin"
         var lines = all.prefix(5).map(\.describe).joined(separator: "\n")
         if all.count > 5 { lines += "\n… i \(all.count - 5) więcej" }
-        post(id: slotId, title: title,
-             body: lines + "\nDotknij, aby otworzyć rezerwację.", route: "reservation")
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = lines + "\nDotknij, aby otworzyć rezerwację."
+        content.userInfo = ["route": "reservation"]
+        content.sound = .default
+        do {
+            try await UNUserNotificationCenter.current().add(
+                UNNotificationRequest(identifier: slotId, content: content, trigger: nil))
+            return true
+        } catch { return false }
     }
 
     /// A slot reported by another user via the shared pool — not verified on this account.

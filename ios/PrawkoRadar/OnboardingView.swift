@@ -370,7 +370,9 @@ struct OnboardingView: View {
             fetchedPkk = true
             return
         }
-        guard let profile = await PkkFetcher.fetch() else { return }
+        let owner = model.state.ownerID
+        guard let profile = await PkkFetcher.fetch(), !Task.isCancelled,
+              model.state.ownerID == owner, !model.clearingAccount, config.profileNumber.isEmpty else { return }
         model.editConfig { c in
             c.profileNumber = profile.pkkNumber
             if let cat = StaticData.categoryId(forName: profile.categoryName, in: Catalog.categories) { c.category = cat }

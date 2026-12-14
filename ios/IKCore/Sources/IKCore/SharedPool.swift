@@ -42,7 +42,8 @@ public enum SharedPool {
         let watched = Set(config.organizationIds)
         var seen = Set<String>()
         return pooled.filter { p in
-            p.category == config.category
+            (p.slot.places ?? 1) > 0
+                && p.category == config.category
                 && watched.contains(p.slot.wordId)
                 && config.examTypes.contains(p.slot.examType)
                 && now.timeIntervalSince(p.lastSeen) >= 0
@@ -53,6 +54,7 @@ public enum SharedPool {
         }
         .map(\.slot)
         .filter { seen.insert($0.signature).inserted }
+        .sorted { $0.dateTime < $1.dateTime }
     }
 
     /// The user's own search results plus any fresh pooled slots not already in
