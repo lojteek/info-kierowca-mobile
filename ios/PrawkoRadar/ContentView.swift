@@ -716,9 +716,7 @@ struct HoursSheet: View {
 struct PkkSheet: View {
     @State var value: String
     let onPick: (String, Int?) -> Void
-    @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var fetchID = 0
 
     private var digits: String { value.filter(\.isNumber) }
     private var wrongLength: Bool { !digits.isEmpty && digits.count != Api.pkkLength }
@@ -734,36 +732,7 @@ struct PkkSheet: View {
                     if wrongLength {
                         Text("Numer PKK ma \(Api.pkkLength) cyfr — wpisano \(digits.count).").foregroundStyle(Theme.orange)
                     } else {
-                        Text("Profil Kandydata na Kierowcę, 20 cyfr — znajdziesz go na info-kierowca.pl albo u instruktora.")
-                    }
-                }
-                Section {
-                    Button {
-                        fetchID += 1
-                    } label: {
-                        HStack {
-                            Label("Pobierz z konta info-kierowca.pl", systemImage: "arrow.down.circle.fill")
-                            Spacer()
-                            if model.fetchingPkk { ProgressView() }
-                        }
-                    }
-                    .disabled(!model.hasSession || model.fetchingPkk)
-                } footer: {
-                    if !model.hasSession { Text("Najpierw połącz konto info-kierowca.pl (zakładka Profil).") }
-                    else if let message = model.pkkMessage { Text(message) }
-                }
-                if model.hasSession && !model.pkkChoices.isEmpty {
-                    Section("Wybierz profil PKK") {
-                        ForEach(model.pkkChoices, id: \.pkkNumber) { profile in
-                            Button {
-                                pick(profile)
-                            } label: {
-                                VStack(alignment: .leading) {
-                                    if !profile.categoryName.isEmpty { Text("Kat. \(profile.categoryName)") }
-                                    Text(profile.pkkNumber).font(.body.monospacedDigit())
-                                }
-                            }
-                        }
+                        Text("Profil Kandydata na Kierowcę, 20 cyfr — wpisz go ręcznie. Znajdziesz go na info-kierowca.pl, w dokumentach z urzędu albo u instruktora.")
                     }
                 }
             }
@@ -777,18 +746,6 @@ struct PkkSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .task(id: fetchID) {
-            guard fetchID > 0 else { return }
-            let before = value
-            if let profile = await model.lookupPkk(), !Task.isCancelled, before == value {
-                pick(profile)
-            }
-        }
-    }
-
-    private func pick(_ profile: PkkProfile) {
-        onPick(profile.pkkNumber, StaticData.categoryId(forName: profile.categoryName, in: Catalog.categories))
-        dismiss()
     }
 }
 
@@ -880,7 +837,7 @@ private struct CheckedLine: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            let hits = model.available
+            let hits = model.foundSlots
             let centers = Set(hits.map(\.wordId)).count
             let found = hits.isEmpty ? "Brak wolnych terminów" : "\(SlotText.slots(hits.count)) w \(SlotText.inCenters(centers))"
             let checked = model.state.lastCheckAt.map { " · sprawdzono \(SlotText.ago($0, now: context.date))" } ?? ""
@@ -1102,12 +1059,10 @@ private struct AvailableSection: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let best = model.bestSlot?.signature
-        let remaining = model.available.filter { $0.signature != best }
-        let hits = Array(remaining.prefix(20))
+        let hits = Array(model.foundSlots.dropFirst())
         if !hits.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                SectionTitle(title: best == nil ? "Wolne terminy" : "Pozostałe wolne", trailing: "\(remaining.count)")
+                SectionTitle(title: "Kolejne wolne terminy", trailing: "\(hits.count)")
                 VStack(spacing: 0) {
                     ForEach(Array(hits.enumerated()), id: \.element.id) { index, slot in
                         Button { model.sheet = .reservation } label: {

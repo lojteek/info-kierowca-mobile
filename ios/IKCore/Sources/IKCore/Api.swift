@@ -27,6 +27,8 @@ public enum Api {
     public static let searchOrgIdCount = 5
     /// How many WORD centers a user can watch at once (keeps the list clear).
     public static let maxWatchedCenters = 3
+    /// How many of the nearest found slots the app surfaces and notifies about.
+    public static let shownSlots = 3
     /// The site lets you search from two days ahead at the earliest.
     public static let searchStartMinDaysAhead = 2
 

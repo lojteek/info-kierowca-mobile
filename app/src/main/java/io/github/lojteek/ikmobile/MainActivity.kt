@@ -163,9 +163,15 @@ class MainActivity : ComponentActivity() {
 
     private fun dp(v: Int) = Ui.dp(this, v)
 
-    private fun bestSlot(): Slot? {
+    private fun bestSlot(): Slot? = foundSlots().firstOrNull()
+
+    /**
+     * The nearest found slots the radar surfaces: earlier than the current booking
+     * (all free slots when none is set), nearest first, capped to [Api.SHOWN_SLOTS].
+     */
+    private fun foundSlots(): List<Slot> {
         val current = store.config?.currentSlotDate
-        return store.hits.firstOrNull { it.isBetterThan(current) }
+        return store.hits.filter { (it.places ?: 1) > 0 && it.isBetterThan(current) }.take(Api.SHOWN_SLOTS)
     }
 
     private fun select(newTab: String) {
@@ -664,7 +670,7 @@ class MainActivity : ComponentActivity() {
 
     /** "● 3 terminy w 2 ośrodkach · sprawdzono 2 min temu" */
     private fun renderCheckedLine() {
-        val hits = store.hits
+        val hits = foundSlots()
         val centers = hits.map { it.wordId }.distinct().size
         val found = if (!store.confirmed) {
             Outcome.entries.find { it.name == store.outcome }?.label ?: "Czekam na sprawdzenie"
@@ -825,15 +831,14 @@ class MainActivity : ComponentActivity() {
         content.addFull(card)
     }
 
-    /** Everything the last search returned, earliest first. */
+    /** The nearest found slots after the hero (capped), earliest first. */
     private fun renderAvailable() {
-        val best = bestSlot()?.signature
-        val hits = store.hits.filterNot { it.signature == best }
-        if (hits.isEmpty()) return
+        val rest = foundSlots().drop(1)
+        if (rest.isEmpty()) return
         val current = store.config?.currentSlotDate
-        content.addFull(Ui.sectionTitle(this, if (best == null) "Wolne terminy" else "Pozostałe wolne", hits.size.toString()), 8)
+        content.addFull(Ui.sectionTitle(this, "Kolejne wolne terminy", rest.size.toString()), 8)
         val card = Ui.card(this, 6)
-        val shown = hits.take(20)
+        val shown = rest
         shown.forEachIndexed { i, slot ->
             card.addFull(
                 slotRow(slot, "${longDay(slot)} · ${slot.examType.label}", Ui.relative(slot.dateTime.toLocalDate()), active = slot.isBetterThan(current)) {

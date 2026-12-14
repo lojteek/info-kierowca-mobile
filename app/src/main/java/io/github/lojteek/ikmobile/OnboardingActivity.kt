@@ -13,7 +13,6 @@ import android.widget.Toast
 import io.github.lojteek.ikmobile.Ui.addFull
 import io.github.lojteek.ikmobile.Ui.addWeighted
 import io.github.lojteek.ikmobile.core.ExamType
-import io.github.lojteek.ikmobile.core.StaticData
 
 /** First run: connect info-kierowca.pl, then what and where to watch. */
 class OnboardingActivity : ComponentActivity() {
@@ -24,7 +23,6 @@ class OnboardingActivity : ComponentActivity() {
     private lateinit var topBar: LinearLayout
     private lateinit var bottomBar: LinearLayout
     private var step = 0
-    private var profileFetched = false
     private val centers = mutableListOf<Int>()
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
@@ -81,17 +79,6 @@ class OnboardingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         render()
-        // Just connected: fill in the PKK number and category from the account.
-        if (Session.present() && !profileFetched && store.config?.profileNumber.isNullOrBlank()) {
-            profileFetched = true
-            ConfigUi.fetchProfile(this, quiet = true) { profile ->
-                if (profile != null) {
-                    val category = StaticData.categoryIdForName(Catalog.categories(this), profile.categoryName)
-                    store.editConfig { it.copy(profileNumber = profile.pkkNumber, category = category ?: it.category) }
-                    render()
-                }
-            }
-        }
     }
 
     private fun dp(v: Int) = Ui.dp(this, v)

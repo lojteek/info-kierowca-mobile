@@ -238,6 +238,9 @@ final class AppModel: ObservableObject {
     var confirmed: Bool { state.outcome == .slotFound || state.outcome == .noSlot }
     var available: [Slot] { confirmed ? state.hits.filter { ($0.places ?? 1) > 0 } : [] }
     var bestSlot: Slot? { available.first { $0.isBetter(than: state.config?.currentSlotDate) } }
+    /// The nearest found slots the radar surfaces: earlier than the current booking
+    /// (all free slots when none is set), nearest first, capped to `Api.shownSlots`.
+    var foundSlots: [Slot] { Array(available.filter { $0.isBetter(than: state.config?.currentSlotDate) }.prefix(Api.shownSlots)) }
 
     func enableDemo() {
         resetPkkLookup()
@@ -321,7 +324,6 @@ final class AppModel: ObservableObject {
             let present = await CookieJar.hasSession()
             guard owner == ownerVersion else { return }
             hasSession = present
-            if present, state.sessionCapturedAt != nil { prefillIfNeeded() }
             let allowed = await Notifier.isAuthorized()
             guard owner == ownerVersion else { return }
             let changed = notificationsAllowed != allowed
@@ -413,7 +415,8 @@ final class AppModel: ObservableObject {
         var notified = state.poolNotified ?? []
         let fresh = better.filter { !notified.contains($0.signature) && $0.signature != state.lastNotifiedSignature }
         guard let best = fresh.first else { return }
-        guard await Notifier.slotFound(best: best, all: better, current: config.currentSlotDate, pooled: true) else { return }
+        let shown = Array(fresh.prefix(Api.shownSlots))
+        guard await Notifier.slotFound(best: best, all: shown, current: config.currentSlotDate, pooled: true) else { return }
         guard poolVersion == version, state.outcome?.needsLogin != true else {
             Notifier.cancel(Notifier.poolId)
             return
@@ -468,15 +471,6 @@ final class AppModel: ObservableObject {
         pkkMessage = nil
     }
 
-    private func prefillIfNeeded() {
-        guard !isDemo, !fetchingPkk, pkkMessage == nil, !PkkProfile.valid(state.config?.profileNumber ?? "") else { return }
-        let version = pkkVersion
-        Task {
-            guard version == pkkVersion else { return }
-            _ = await lookupPkk(automatic: true)
-        }
-    }
-
     /// The login sheet can close immediately. A late response cannot overwrite a
     /// manual edit or a profile belonging to another session.
     func lookupPkk(automatic: Bool = false) async -> PkkProfile? {
@@ -523,7 +517,6 @@ final class AppModel: ObservableObject {
         log("Zalogowano")
         Notifier.cancel(Notifier.authId)
         if state.monitoring, let captured = state.sessionCapturedAt { Notifier.scheduleSessionReminder(capturedAt: captured) }
-        prefillIfNeeded()
         state.nextCheckAt = nil
         if state.monitoring { Task { await checkNow() } }
     }
@@ -709,17 +702,20 @@ final class AppModel: ObservableObject {
         }
         state.caught = CaughtSlot.record(state.caught ?? [], found: detected, now: Date())
         Stats.caught(detected, current: config.currentSlotDate)
-        if best.signature != state.lastNotifiedSignature && authorized {
-            let sent = await Notifier.slotFound(best: best, all: better, current: config.currentSlotDate)
+        // Notify only about slots that are new this cycle, and only about those new ones.
+        let fresh = Array(detected.prefix(Api.shownSlots))
+        if authorized, let newBest = fresh.first {
+            let sent = await Notifier.slotFound(best: newBest, all: fresh, current: config.currentSlotDate)
             guard version == revision else {
                 Notifier.cancel(Notifier.slotId)
                 return nil
             }
-            guard sent else { return finish(.slotFound, best.describe) }
-            state.lastNotifiedSignature = best.signature
-            if state.monitoring, notificationsAllowed, let start = state.awaitingAlertSince {
-                state.awaitingAlertSince = nil
-                Stats.event("first_alert", slot: best, waitSeconds: Int(Date().timeIntervalSince(start)))
+            if sent {
+                state.lastNotifiedSignature = newBest.signature
+                if state.monitoring, notificationsAllowed, let start = state.awaitingAlertSince {
+                    state.awaitingAlertSince = nil
+                    Stats.event("first_alert", slot: newBest, waitSeconds: Int(Date().timeIntervalSince(start)))
+                }
             }
         }
         return finish(.slotFound, best.describe)

@@ -26,6 +26,9 @@ object Api {
     /** How many WORD centers a user can watch at once (keeps the list clear). */
     const val MAX_WATCHED_CENTERS = 3
 
+    /** How many of the nearest found slots the app surfaces and notifies about. */
+    const val SHOWN_SLOTS = 3
+
     /** A PKK number (Profil Kandydata na Kierowcę) always has 20 digits. */
     const val PKK_LENGTH = 20
 

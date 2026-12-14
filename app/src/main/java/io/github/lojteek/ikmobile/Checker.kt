@@ -157,8 +157,11 @@ class Checker(
             Stats.caught(detected, config.currentSlotDate)
         }
         val best = better.first()
-        if (best.signature != store.lastNotifiedSignature && Notifications.slotFound(context, best, better)) {
-            store.lastNotifiedSignature = best.signature
+        // Notify only about slots new this cycle, and only about those new ones.
+        val fresh = detected.take(Api.SHOWN_SLOTS)
+        val newBest = fresh.firstOrNull()
+        if (newBest != null && Notifications.slotFound(context, newBest, fresh)) {
+            store.lastNotifiedSignature = newBest.signature
         }
         return finish(Outcome.SLOT_FOUND, best.describe())
     }

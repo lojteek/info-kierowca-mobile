@@ -25,7 +25,6 @@ import io.github.lojteek.ikmobile.core.Api
 import io.github.lojteek.ikmobile.core.AuthFailure
 import io.github.lojteek.ikmobile.core.AuthUrls
 import io.github.lojteek.ikmobile.core.ProfilZaufanyLogin
-import io.github.lojteek.ikmobile.core.StaticData
 import kotlin.concurrent.thread
 
 /**
@@ -220,7 +219,6 @@ class WebActivity : ComponentActivity() {
         val app = applicationContext
         thread {
             val ok = Http.request(app, Api.REFRESH_URL).status in listOf(200, 204)
-            val profiles = if (ok) ConfigUi.loadProfiles(app).first else emptyList()
             runOnUiThread {
                 if (isFinishing || isDestroyed || epoch != Account.epoch) return@runOnUiThread
                 if (!ok) {
@@ -234,26 +232,11 @@ class WebActivity : ComponentActivity() {
                 store.onSuccessfulLogin()
                 store.log("Zalogowano w aplikacji")
                 Notifications.cancelAuth(app)
-                prefillFromProfiles(profiles)
                 MonitorService.instance?.checkNow()
                 Toast.makeText(app, "Zalogowano", Toast.LENGTH_SHORT).show()
                 finish()
             }
         }
-    }
-
-    /** First login: fill in the PKK number and category from the account. */
-    private fun prefillFromProfiles(profiles: List<io.github.lojteek.ikmobile.core.PkkProfile>) {
-        val profile = profiles.firstOrNull() ?: return
-        val config = store.config
-        if (config != null && config.profileNumber.isNotBlank()) return
-        val category = StaticData.categoryIdForName(Catalog.categories(this), profile.categoryName) ?: 5
-        store.prefs.edit()
-            .putString("prefill_pkk", profile.pkkNumber)
-            .putInt("prefill_category", category)
-            .apply()
-        if (profiles.size > 1) store.log("Konto ma ${profiles.size} profile PKK — wybierz właściwy w ustawieniach")
-        store.log("Pobrano numer PKK z konta (kat. ${profile.categoryName})")
     }
 
     companion object {

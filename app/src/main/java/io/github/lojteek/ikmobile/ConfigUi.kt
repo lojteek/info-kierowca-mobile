@@ -257,14 +257,13 @@ object ConfigUi {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(activity, 22), dp(activity, 8), dp(activity, 22), 0)
             addFull(field)
-            addFull(Ui.text(activity, "Profilowy Kandydata na Kierowcę — znajdziesz go na info-kierowca.pl albo u instruktora.", 12.5f, color = pal.secondary), 8)
+            addFull(Ui.text(activity, "Profil Kandydata na Kierowcę, 20 cyfr — wpisz go ręcznie. Znajdziesz go na info-kierowca.pl, w dokumentach z urzędu albo u instruktora.", 12.5f, color = pal.secondary), 8)
         }
         val dialog = AlertDialog.Builder(activity)
             .setTitle("Numer PKK")
             .setView(box)
             .setPositiveButton("Zapisz", null)
             .setNegativeButton("Anuluj", null)
-            .setNeutralButton("Pobierz z konta", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -274,15 +273,6 @@ object ConfigUi {
                 } else {
                     onPicked(digits, null)
                     dialog.dismiss()
-                }
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                fetchProfile(activity) { profile ->
-                    if (profile != null) {
-                        val category = StaticData.categoryIdForName(Catalog.categories(activity), profile.categoryName)
-                        onPicked(profile.pkkNumber, category)
-                        dialog.dismiss()
-                    }
                 }
             }
         }

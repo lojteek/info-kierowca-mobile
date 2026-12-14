@@ -226,7 +226,7 @@ class MonitorService : Service() {
         val alreadyNotified = store.poolNotified.split(',').filter { it.isNotBlank() }.toMutableList()
         val fresh = better.filter { it.signature !in alreadyNotified && it.signature != store.lastNotifiedSignature }
         if (fresh.isEmpty()) return
-        if (!Notifications.poolSlot(this, fresh.first(), better)) return
+        if (!Notifications.poolSlot(this, fresh.first(), fresh.take(Api.SHOWN_SLOTS))) return
         Stats.poolHit(fresh.size)
         alreadyNotified += fresh.map { it.signature }
         store.poolNotified = alreadyNotified.takeLast(80).joinToString(",")
