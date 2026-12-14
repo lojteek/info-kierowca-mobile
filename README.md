@@ -171,6 +171,35 @@ Bez tych kluczy aplikacja też się buduje: nie pyta o konto, a radar działa za
 Zakupy są przypisane do konta PrawkoRadar (identyfikator użytkownika RevenueCat = uid z Firebase),
 więc po zalogowaniu na innym telefonie dostęp jest od razu widoczny.
 
+### Wspólna pula obserwacji (Cloud Firestore)
+
+Aplikacja może dzielić się z innymi użytkownikami **samymi faktami o terminach** (ośrodek,
+kategoria, egzamin, data-godzina, wolne miejsca, czas odczytu). Nigdy nie udostępnia sesji,
+ciasteczek, numeru PKK ani PESEL — informacja dotyczy terminu w ośrodku, nie osoby. Każde urządzenie
+nadal odpytuje info-kierowca.pl tylko z własnego konta i w granicach limitu tej strony, więc pula
+**nie zwiększa** obciążenia info-kierowca.pl; szybsze wykrywanie terminów bierze się z tego, że wielu
+użytkowników obserwuje ten sam ośrodek w rozłożonych momentach (tak samo działa mtermin). Gdy ktoś
+zgłosi wcześniejszy termin, dostajesz powiadomienie oznaczone „z puli — niezweryfikowane”; potwierdzasz
+je, otwierając rezerwację na info-kierowca.pl.
+
+Funkcja jest wyłączona, dopóki nie skonfigurujesz Firebase (sekcja wyżej). Aby ją włączyć:
+
+1. W [konsoli Firebase](https://console.firebase.google.com) → **Firestore Database** → *Utwórz bazę*
+   (tryb produkcyjny, region europejski, np. `eur3`).
+2. Zainstaluj [Firebase CLI](https://firebase.google.com/docs/cli) i zaloguj się: `firebase login`.
+3. Z katalogu repozytorium wgraj reguły i indeks (pliki `firestore.rules`, `firestore.indexes.json`,
+   `firebase.json` są już w repozytorium):
+
+   ```bash
+   firebase use <id-projektu>
+   firebase deploy --only firestore:rules,firestore:indexes
+   ```
+
+Reguły pozwalają zapisywać wyłącznie dokumenty o dokładnie tym zestawie pól (żaden inny kształt
+danych nie przejdzie), a `lastSeen` musi być zbliżony do czasu serwera, więc puli nie da się zapełnić
+danymi z przeszłości ani „zaklepać” na przyszłość. Android dołącza `firebase-firestore` z tego samego
+BoM; iOS — produkt `FirebaseFirestore` z pakietu Firebase (w `ios/project.yml`).
+
 ## Publikacja w Google Play
 
 1. [Play Console](https://play.google.com/console) → **Utwórz aplikację** „PrawkoRadar”, język polski,

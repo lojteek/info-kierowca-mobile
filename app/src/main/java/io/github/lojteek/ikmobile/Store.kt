@@ -48,6 +48,7 @@ class Store(context: Context) {
     var rateLimitUntil by long("rate_limit_until", 0L) // epoch seconds
     var rateLimitNotified by long("rate_limit_notified", 0L) // epoch seconds of the block we already told them about
     var lastNotifiedSignature by string("last_notified_signature", "")
+    var poolNotified by string("pool_notified", "") // CSV of pooled slot signatures already notified
     var authNotified by bool("auth_notified", false)
 
     var reloginFailures by int("relogin_failures", 0)
@@ -71,6 +72,7 @@ class Store(context: Context) {
         config = change(config ?: emptyConfig())
         lastNotifiedSignature = ""
         rateLimitNotified = 0L
+        poolNotified = ""
     }
 
     var hits: List<Slot>

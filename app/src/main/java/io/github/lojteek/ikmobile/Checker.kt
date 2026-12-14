@@ -101,6 +101,8 @@ class Checker(private val context: Context) {
             return finish(Outcome.UNEXPECTED, "nie udało się odczytać odpowiedzi (${e.javaClass.simpleName})")
         }
         store.hits = slots
+        // Share what we just observed so other watchers of these centers benefit.
+        Pool.publish(slots, config.category)
 
         val better = slots.filter { it.isBetterThan(config.currentSlotDate) }
         if (better.isEmpty()) {

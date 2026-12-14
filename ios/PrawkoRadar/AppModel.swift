@@ -1,3 +1,4 @@
+import FirebaseFirestore
 import BackgroundTasks
 import Foundation
 import IKCore
@@ -38,6 +39,8 @@ struct PersistedState: Codable {
     var lastNotifiedSignature = ""
     var authNotified = false
     var rateLimitNotified: TimeInterval = 0
+    /// Signatures of pooled (unverified) slots already notified (optional for older saves).
+    var poolNotified: [String]?
     var log: [String] = []
     var prefillPkk: String?
     var prefillCategory: Int?
@@ -81,6 +84,7 @@ final class AppModel: ObservableObject {
     private static let defaultsKey = "state.v1"
 
     @Published var state: PersistedState { didSet { save() } }
+    private var poolListener: ListenerRegistration?
     @Published var sheet: Sheet?
     @Published var tab: String = "monitoring" { didSet { if !isDemo { state.tab = tab } } }
     @Published private(set) var checking = false
@@ -252,6 +256,7 @@ final class AppModel: ObservableObject {
         state.authNotified = false
         state.nextCheckAt = nil
         log("Monitorowanie uruchomione")
+        startPool()
         if isDemo { return }
         Task {
             notificationsAllowed = await Notifier.requestAuthorization()
@@ -260,12 +265,36 @@ final class AppModel: ObservableObject {
         if let captured = state.sessionCapturedAt { Notifier.scheduleSessionReminder(capturedAt: captured) }
     }
 
+    private func startPool() {
+        poolListener?.remove()
+        guard let config = state.config else { return }
+        poolListener = Pool.listen(config) { [weak self] slots in
+            Task { @MainActor in self?.onPoolSlots(slots) }
+        }
+    }
+
+    /// A pooled (unverified) earlier slot from another user: notify once per slot.
+    private func onPoolSlots(_ slots: [Slot]) {
+        guard state.monitoring, let config = state.config else { return }
+        let better = slots.filter { $0.isBetter(than: config.currentSlotDate) }
+        guard !better.isEmpty else { return }
+        var notified = state.poolNotified ?? []
+        let fresh = better.filter { !notified.contains($0.signature) && $0.signature != state.lastNotifiedSignature }
+        guard let best = fresh.first else { return }
+        Notifier.poolSlot(best: best, all: better)
+        notified += fresh.map(\.signature)
+        state.poolNotified = Array(notified.suffix(80))
+        log("Pula: \(fresh.count) nowych wcześniejszych terminów (niezweryfikowane)")
+    }
+
     func stopMonitoring() {
         state.monitoring = false
         state.nextCheckAt = nil
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskId)
         Notifier.cancel(Notifier.sessionId)
         log("Monitorowanie zatrzymane")
+        poolListener?.remove()
+        poolListener = nil
     }
 
     /// iOS decides when this actually runs: usually every 15 min to a few hours.
@@ -443,6 +472,8 @@ final class AppModel: ObservableObject {
             return finish(.unexpected, "nie udało się odczytać odpowiedzi")
         }
         state.hits = slots
+        // Share what we just observed so other watchers of these centers benefit.
+        Pool.publish(slots, category: config.category)
 
         let better = slots.filter { $0.isBetter(than: config.currentSlotDate) }
         guard let best = better.first else {

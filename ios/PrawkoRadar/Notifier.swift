@@ -8,6 +8,7 @@ enum Notifier {
     static let authId = "auth"
     static let sessionId = "session-expiry"
     static let limitId = "rate-limit"
+    static let poolId = "pool"
 
     static func requestAuthorization() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
@@ -33,6 +34,14 @@ enum Notifier {
         if all.count > 5 { lines += "\n… i \(all.count - 5) więcej" }
         post(id: slotId, title: "Wcześniejszy termin: \(best.describe)",
              body: lines + "\nDotknij, aby otworzyć rezerwację.", route: "reservation")
+    }
+
+    /// A slot reported by another user via the shared pool — not verified on this account.
+    static func poolSlot(best: Slot, all: [Slot]) {
+        var lines = all.prefix(5).map(\.describe).joined(separator: "\n")
+        if all.count > 5 { lines += "\n… i \(all.count - 5) więcej" }
+        post(id: poolId, title: "Z puli: \(best.describe)",
+             body: "Zgłoszone przez innego użytkownika — niezweryfikowane.\n" + lines + "\nDotknij, aby otworzyć rezerwację i potwierdzić.", route: "reservation")
     }
 
     static func rateLimited(until: Date) {

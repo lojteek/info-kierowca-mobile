@@ -29,6 +29,10 @@ object Api {
     /** A PKK number (Profil Kandydata na Kierowcę) always has 20 digits. */
     const val PKK_LENGTH = 20
 
+    /** Shared observation pool (Firestore): collection name and how long a pooled slot stays relevant. */
+    const val POOL_COLLECTION = "slot_pool"
+    const val POOL_FRESHNESS_SECONDS = 1200L
+
     /** The site lets you search from two days ahead at the earliest. */
     const val SEARCH_START_MIN_DAYS_AHEAD = 2L
 

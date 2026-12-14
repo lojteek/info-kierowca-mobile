@@ -14,9 +14,11 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Telephony
+import com.google.firebase.firestore.ListenerRegistration
 import io.github.lojteek.ikmobile.core.Access
 import io.github.lojteek.ikmobile.core.Api
 import io.github.lojteek.ikmobile.core.PzSms
+import io.github.lojteek.ikmobile.core.Slot
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -29,6 +31,7 @@ class MonitorService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val checking = AtomicBoolean(false)
     private lateinit var store: Store
+    private var poolListener: ListenerRegistration? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -40,6 +43,7 @@ class MonitorService : Service() {
 
     override fun onDestroy() {
         instance = null
+        stopPool()
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -51,6 +55,7 @@ class MonitorService : Service() {
                 store.monitoringEnabled = false
                 store.nextCheckAt = 0
                 cancelAlarm(this)
+                stopPool()
                 store.log("Monitorowanie zatrzymane")
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -59,6 +64,7 @@ class MonitorService : Service() {
             else -> {
                 if (!store.monitoringEnabled) store.log("Monitorowanie uruchomione")
                 store.monitoringEnabled = true
+                startPool()
                 checkNow()
             }
         }
@@ -151,6 +157,33 @@ class MonitorService : Service() {
             }
             Notifications.auth(this, "Sesja info-kierowca.pl wygasła", "$why Dotknij, aby się zalogować.")
         }
+    }
+
+    /** Starts (or restarts) the shared-pool listener for the current settings. */
+    private fun startPool() {
+        stopPool()
+        val config = store.config ?: return
+        poolListener = Pool.listen(config) { slots -> main.post { onPoolSlots(slots) } }
+    }
+
+    private fun stopPool() {
+        poolListener?.remove()
+        poolListener = null
+    }
+
+    /** A pooled (unverified) earlier slot from another user: notify once per slot. */
+    private fun onPoolSlots(slots: List<Slot>) {
+        if (!store.monitoringEnabled) return
+        val config = store.config ?: return
+        val better = slots.filter { it.isBetterThan(config.currentSlotDate) }
+        if (better.isEmpty()) return
+        val alreadyNotified = store.poolNotified.split(',').filter { it.isNotBlank() }.toMutableList()
+        val fresh = better.filter { it.signature !in alreadyNotified && it.signature != store.lastNotifiedSignature }
+        if (fresh.isEmpty()) return
+        Notifications.poolSlot(this, fresh.first(), better)
+        alreadyNotified += fresh.map { it.signature }
+        store.poolNotified = alreadyNotified.takeLast(80).joinToString(",")
+        store.log("Pula: ${fresh.size} nowych wcześniejszych terminów (niezweryfikowane)")
     }
 
     private fun scheduleNext() {

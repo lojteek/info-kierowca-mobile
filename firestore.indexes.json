@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "slot_pool",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "wordId", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

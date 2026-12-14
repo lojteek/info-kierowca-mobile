@@ -6,6 +6,10 @@ public enum Api {
     public static let base = "https://info-kierowca.pl"
     /// A PKK number (Profil Kandydata na Kierowcę) always has 20 digits.
     public static let pkkLength = 20
+
+    /// Shared observation pool (Firestore): collection name and how long a pooled slot stays relevant.
+    public static let poolCollection = "slot_pool"
+    public static let poolFreshnessSeconds: TimeInterval = 1200
     public static let loginURL = URL(string: "\(base)/login")!
     public static let reservationURL = URL(string: "\(base)/reservation")!
     public static let refreshURL = URL(string: "\(base)/bknd/auth/api/v1/jwt/refresh")!

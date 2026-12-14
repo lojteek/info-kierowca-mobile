@@ -21,6 +21,7 @@ object Notifications {
 
     const val ID_MONITOR = 1
     const val ID_SLOT = 2
+    const val ID_POOL = 6
     const val ID_AUTH = 3
     const val ID_STOPPED = 4
     const val ID_LIMIT = 5
@@ -100,6 +101,27 @@ object Notifications {
             .addAction(Notification.Action.Builder(null, "Pokaż w aplikacji", openApp(context)).build())
             .build()
         context.getSystemService(NotificationManager::class.java).notify(ID_SLOT, n)
+    }
+
+    /**
+     * A slot reported by another user through the shared pool. It has NOT been
+     * verified on this device's own account, so the text says so.
+     */
+    fun poolSlot(context: Context, best: Slot, all: List<Slot>) {
+        if (!canPost(context)) return
+        val open = activity(context, 106, WebActivity.browse(context, Api.RESERVATION_URL))
+        val lines = all.take(6).joinToString("\n") { it.describe() } + if (all.size > 6) "\n… i ${all.size - 6} więcej" else ""
+        val n = Notification.Builder(context, CHANNEL_SLOTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Z puli: ${best.describe()}")
+            .setContentText("Zgłoszone przez innego użytkownika — niezweryfikowane. Dotknij, aby sprawdzić.")
+            .setStyle(Notification.BigTextStyle().bigText(lines + "\n\nTermin z puli (niezweryfikowany). Dotknij, aby otworzyć rezerwację i potwierdzić."))
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Pokaż w aplikacji", openApp(context)).build())
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(ID_POOL, n)
     }
 
     fun auth(context: Context, title: String, text: String) {

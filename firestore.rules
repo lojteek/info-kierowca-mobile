@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// Security rules for the PrawkoRadar shared observation pool.
+//
+// The pool stores only facts about free exam slots — never a session, cookie,
+// PKK or PESEL, and never who will take a slot. These rules enforce exactly that
+// shape, so the collection cannot be turned into a store of personal data.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /slot_pool/{slotId} {
+      // Any signed-in user may read the pool and report a slot they observed.
+      allow read: if request.auth != null;
+
+      allow write: if request.auth != null && isValidSlot(request.resource.data);
+    }
+
+    function isValidSlot(d) {
+      return d.keys().hasOnly(['wordId', 'wordName', 'category', 'examType', 'dateTime', 'places', 'lastSeen'])
+        && d.wordId is int && d.wordId > 0
+        && d.wordName is string && d.wordName.size() <= 120
+        && d.category is int && d.category > 0 && d.category < 1000
+        && d.examType in ['Theoretical', 'Practice']
+        && d.dateTime is string && d.dateTime.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$')
+        && (d.places == null || (d.places is int && d.places >= 0 && d.places < 100000))
+        // Client epoch-millis timestamp, kept close to real time so entries can't be backdated or parked in the future.
+        && d.lastSeen is int
+        && d.lastSeen <= request.time.toMillis() + 5 * 60 * 1000
+        && d.lastSeen >= request.time.toMillis() - 10 * 60 * 1000;
+    }
+  }
+}
