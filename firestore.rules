@@ -8,6 +8,25 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Paste your own account's UID here (Firebase Console → Authentication → your row).
+    // Only this account can read the analytics collections below.
+    function isOwner() {
+      return request.auth != null && request.auth.uid == 'PASTE-OWNER-UID-HERE';
+    }
+
+    // Per-user profile: each user may write only their own; only the owner reads all.
+    match /stats_users/{uid} {
+      allow read: if isOwner() || (request.auth != null && request.auth.uid == uid);
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Activity events: a user may create their own; only the owner reads them.
+    match /stats_events/{eventId} {
+      allow read: if isOwner();
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     match /slot_pool/{slotId} {
       // Any signed-in user may read the pool and report a slot they observed.
       allow read: if request.auth != null;

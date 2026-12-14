@@ -56,6 +56,8 @@ class MonitorService : Service() {
                 store.nextCheckAt = 0
                 cancelAlarm(this)
                 stopPool()
+                Stats.event("monitoring_off")
+                Stats.profile(store.config, false)
                 store.log("Monitorowanie zatrzymane")
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -64,6 +66,8 @@ class MonitorService : Service() {
             else -> {
                 if (!store.monitoringEnabled) store.log("Monitorowanie uruchomione")
                 store.monitoringEnabled = true
+                Stats.profile(store.config, true)
+                Stats.event("monitoring_on")
                 startPool()
                 checkNow()
             }
@@ -181,6 +185,7 @@ class MonitorService : Service() {
         val fresh = better.filter { it.signature !in alreadyNotified && it.signature != store.lastNotifiedSignature }
         if (fresh.isEmpty()) return
         Notifications.poolSlot(this, fresh.first(), better)
+        Stats.poolHit(fresh.size)
         alreadyNotified += fresh.map { it.signature }
         store.poolNotified = alreadyNotified.takeLast(80).joinToString(",")
         store.log("Pula: ${fresh.size} nowych wcześniejszych terminów (niezweryfikowane)")

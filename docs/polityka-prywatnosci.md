@@ -101,13 +101,30 @@ potwierdzania zakupów używamy usługi **RevenueCat**, która otrzymuje
 anonimowy identyfikator zakupu i techniczny identyfikator urządzenia lub konta.
 Podstawa prawna: art. 6 ust. 1 lit. b RODO (wykonanie umowy).
 
+## 6a. Statystyki użytkowania (gdy konta są włączone)
+
+Gdy działają konta, przetwarzamy niewielki zestaw danych o korzystaniu z aplikacji,
+aby wiedzieć, jak jest używana i rozwijać ją:
+
+- identyfikator i adres e-mail konta, platforma (Android/iOS), wersja aplikacji;
+- które ośrodki WORD obserwujesz (ich identyfikatory) i ile ich jest, kategoria i
+  rodzaj egzaminu, czy monitoring jest włączony;
+- liczba złapanych terminów oraz zdarzenia typu: rejestracja, włączenie/wyłączenie
+  monitoringu, złapany termin — wraz z czasem ich wystąpienia.
+
+**Nie zapisujemy** tu numeru PKK, PESEL, loginu ani hasła. Dane trafiają do Cloud
+Firestore (Google Firebase) i są dostępne wyłącznie dla administratora aplikacji
+(reguły bezpieczeństwa dopuszczają odczyt tylko jego kontu). Podstawa prawna:
+art. 6 ust. 1 lit. f RODO (uzasadniony interes — statystyka i rozwój usługi). Masz
+prawo sprzeciwu wobec tego przetwarzania (sekcja 9).
+
 ## 7. Odbiorcy danych i przekazywanie poza EOG
 
 Korzystamy z następujących podmiotów przetwarzających:
 
 | Usługa | Rola | Dane |
 | --- | --- | --- |
-| Google Firebase (Authentication, Cloud Firestore) | konto, wspólna pula | e-mail / identyfikator konta; fakty o terminach |
+| Google Firebase (Authentication, Cloud Firestore) | konto, wspólna pula, statystyki | e-mail / identyfikator konta; fakty o terminach; statystyki użycia |
 | RevenueCat | potwierdzanie zakupów | identyfikator zakupu i urządzenia |
 | Google Play / Apple App Store | płatności, dystrybucja | dane płatnicze (u operatora sklepu) |
 

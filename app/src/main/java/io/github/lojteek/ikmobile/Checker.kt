@@ -110,7 +110,9 @@ class Checker(private val context: Context) {
             val info = if (slots.isEmpty()) "" else "${slots.size} pasujących, ale nie wcześniej niż obecny termin"
             return finish(Outcome.NO_SLOT, info)
         }
+        val knownBefore = store.caught.map { it.slot.signature }.toSet()
         store.caught = CaughtSlot.record(store.caught, better, System.currentTimeMillis())
+        Stats.caught(better.filter { it.signature !in knownBefore })
         val best = better.first()
         if (best.signature != store.lastNotifiedSignature) {
             store.lastNotifiedSignature = best.signature

@@ -216,6 +216,11 @@ final class AppModel: ObservableObject {
     func sceneBecameActive() {
         isActive = true
         if isDemo { return }
+        if Account.configured {
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+            Stats.register(appVersion: version)
+            Stats.profile(state.config, monitoring: state.monitoring)
+        }
         Task {
             await CookieJar.repairCookies()
             hasSession = await CookieJar.hasSession()
@@ -256,6 +261,8 @@ final class AppModel: ObservableObject {
         state.authNotified = false
         state.nextCheckAt = nil
         log("Monitorowanie uruchomione")
+        Stats.profile(state.config, monitoring: true)
+        Stats.event("monitoring_on")
         startPool()
         if isDemo { return }
         Task {
@@ -282,6 +289,7 @@ final class AppModel: ObservableObject {
         let fresh = better.filter { !notified.contains($0.signature) && $0.signature != state.lastNotifiedSignature }
         guard let best = fresh.first else { return }
         Notifier.poolSlot(best: best, all: better)
+        Stats.poolHit(fresh.count)
         notified += fresh.map(\.signature)
         state.poolNotified = Array(notified.suffix(80))
         log("Pula: \(fresh.count) nowych wcześniejszych terminów (niezweryfikowane)")
@@ -293,6 +301,8 @@ final class AppModel: ObservableObject {
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskId)
         Notifier.cancel(Notifier.sessionId)
         log("Monitorowanie zatrzymane")
+        Stats.event("monitoring_off")
+        Stats.profile(state.config, monitoring: false)
         poolListener?.remove()
         poolListener = nil
     }
@@ -480,7 +490,9 @@ final class AppModel: ObservableObject {
             state.lastNotifiedSignature = ""
             return finish(.noSlot, slots.isEmpty ? "" : "\(slots.count) pasujących, ale nie wcześniej niż obecny termin")
         }
+        let knownBefore = Set((state.caught ?? []).map(\.slot.signature))
         state.caught = CaughtSlot.record(state.caught ?? [], found: better, now: Date())
+        Stats.caught(better.filter { !knownBefore.contains($0.signature) })
         if best.signature != state.lastNotifiedSignature {
             state.lastNotifiedSignature = best.signature
             Notifier.slotFound(best: best, all: better)

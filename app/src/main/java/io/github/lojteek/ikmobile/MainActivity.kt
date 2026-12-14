@@ -125,6 +125,10 @@ class MainActivity : Activity() {
             }
         }
         if (!Demo.active) Billing.refresh { render() }
+        if (!Demo.active && Account.user != null) {
+            Stats.register()
+            Stats.profile(store.config, store.monitoringEnabled)
+        }
         render()
         content.post(ticker)
     }

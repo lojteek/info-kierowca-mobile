@@ -200,6 +200,20 @@ danych nie przejdzie), a `lastSeen` musi być zbliżony do czasu serwera, więc 
 danymi z przeszłości ani „zaklepać” na przyszłość. Android dołącza `firebase-firestore` z tego samego
 BoM; iOS — produkt `FirebaseFirestore` z pakietu Firebase (w `ios/project.yml`).
 
+### Panel właściciela (statystyki)
+
+Aplikacja zapisuje do Firestore niewielki profil użytkownika (`stats_users`) i dziennik zdarzeń
+(`stats_events`): ile osób się zarejestrowało, kto ile ośrodków obserwuje, ile terminów złapano i o
+której godzinie. **Nie zapisuje** PKK, PESEL ani danych logowania. Odczyt tych kolekcji ma tylko Twoje
+konto — w `firestore.rules` wpisz swój UID w miejsce `PASTE-OWNER-UID-HERE` (konsola Firebase →
+*Authentication* → wiersz Twojego konta → *User UID*), potem `firebase deploy --only firestore:rules`.
+
+Podgląd danych: `docs/admin/index.html` — otwórz w przeglądarce (lub opublikuj na GitHub Pages jako
+stronę prywatną), wklej dane Firebase (apiKey, projectId, appId z *Ustawienia projektu → aplikacja Web*)
+i zaloguj się kontem właściciela. Panel pokazuje liczbę użytkowników, podział na platformy, histogram
+obserwowanych ośrodków, rozkład złapanych terminów wg godziny oraz tabele użytkowników i zdarzeń.
+Funkcja jest wyłączona, dopóki nie skonfigurujesz Firebase.
+
 ## Publikacja w Google Play
 
 1. [Play Console](https://play.google.com/console) → **Utwórz aplikację** „PrawkoRadar”, język polski,
